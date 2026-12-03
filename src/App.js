@@ -63,6 +63,7 @@ function App() {
                   <Route path="/login" element={<Login />} />
                   <Route path="/offers" element={<Offers />} />
                   <Route path="/register" element={<Register />} />
+                  <Route path="*" element={<Home />} />
                 </Routes>
               </main>
               <Footer />
