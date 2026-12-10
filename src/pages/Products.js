@@ -1,636 +1,407 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Container,
   Grid,
   Typography,
   Box,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  TextField,
   Slider,
   Card,
   CardContent,
   Chip,
   Button,
-  IconButton,
-  InputAdornment,
   Divider,
   CircularProgress,
   Pagination,
-  useMediaQuery,
-  useTheme,
+  Checkbox,
+  FormControlLabel,
+  Drawer,
+  IconButton,
+  Paper,
+  TextField,
+  Alert,
 } from '@mui/material';
 import {
-  Search,
   FilterList,
   Clear,
-  Category,
-  BrandingWatermark,
-  AttachMoney,
-  Sort,
-  Smartphone,
-  Watch,
-  Headphones,
-  BatteryChargingFull,
-  Cable,
-  ElectricBolt,
+  Close,
+  Star,
 } from '@mui/icons-material';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useSearchParams } from 'react-router-dom';
 import ProductCard from '../components/ProductCard';
+import { fetchCatalogProducts, STORE_CATEGORIES } from '../services/catalogApi';
 
-const Products = () => {
+export default function Products() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialCat = searchParams.get('category') || 'All';
+  const initialSearch = searchParams.get('search') || '';
+
   const [products, setProducts] = useState([]);
-  const [filteredProducts, setFilteredProducts] = useState([]);
+  const [source, setSource] = useState('loading');
   const [loading, setLoading] = useState(true);
+
+  const [selectedCategory, setSelectedCategory] = useState(initialCat);
+  const [searchText, setSearchText] = useState(initialSearch);
+  const [selectedBrands, setSelectedBrands] = useState([]);
+  const [priceRange, setPriceRange] = useState([0, 200000]);
+  const [minRating, setMinRating] = useState(0);
+  const [minDiscount, setMinDiscount] = useState(0);
+  const [assuredOnly, setAssuredOnly] = useState(false);
+  const [sortBy, setSortBy] = useState('popularity');
   const [page, setPage] = useState(1);
-  const [productsPerPage] = useState(9);
-  const [filters, setFilters] = useState({
-    category: '',
-    brand: '',
-    minPrice: 0,
-    maxPrice: 200000,
-    search: '',
-    sort: 'newest',
-    inStock: false,
-  });
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-
-  const categories = [
-    { value: 'Smartphones', label: 'Smartphones', icon: <Smartphone sx={{ fontSize: 20 }} /> },
-    { value: 'Smart Watches', label: 'Smart Watches', icon: <Watch sx={{ fontSize: 20 }} /> },
-    { value: 'Wireless Earbuds', label: 'Wireless Earbuds', icon: <Headphones sx={{ fontSize: 20 }} /> },
-    { value: 'Power Banks', label: 'Power Banks', icon: <BatteryChargingFull sx={{ fontSize: 20 }} /> },
-    { value: 'Cables', label: 'Cables', icon: <Cable sx={{ fontSize: 20 }} /> },
-  ];
-
-  const brands = ['Samsung', 'Apple', 'OnePlus', 'Xiaomi', 'Realme', 'Oppo', 'Vivo', 'Boat', 'Noise', 'Fire-Boltt', 'Sony', 'Anker'];
+  const productsPerPage = 12;
 
   useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        setLoading(true);
-        // Mock product data matching home screen
-        const mockProducts = [
-          {
-            _id: '1',
-            name: 'Samsung Galaxy S24 Ultra',
-            brand: 'Samsung',
-            category: 'Smartphones',
-            price: 129999,
-            originalPrice: 139999,
-            discount: 7,
-            rating: 4.8,
-            stock: 8,
-            images: ['https://images.samsung.com/is/image/samsung/p6pim/in/2401/gallery/in-galaxy-s24-s928-sm-s928bztginu-539177543'],
-            features: ['200MP AI Camera', 'S Pen Included', '5000mAh Battery', 'Snapdragon 8 Gen 3', '120Hz Display', '5G Ready'],
-            reviews: [],
-            createdAt: new Date().toISOString(),
-            specifications: {
-              'Display': '6.8" Dynamic AMOLED 2X, 120Hz',
-              'Processor': 'Snapdragon 8 Gen 3',
-              'RAM': '12GB',
-              'Storage': '256GB',
-              'Camera': '200MP + 12MP + 10MP + 10MP',
-              'Battery': '5000mAh'
-            }
-          },
-          {
-            _id: '2',
-            name: 'Apple iPhone 15 Pro Max',
-            brand: 'Apple',
-            category: 'Smartphones',
-            price: 159900,
-            originalPrice: 169900,
-            discount: 6,
-            rating: 4.9,
-            stock: 6,
-            images: ['https://store.storeimages.cdn-apple.com/4668/as-images.apple.com/is/iphone-15-pro-finish-select-202309-6-7inch-naturaltitanium'],
-            features: ['Titanium Design', 'A17 Pro Chip', 'Action Button', 'USB-C', '48MP Camera', 'ProMotion Display'],
-            reviews: [],
-            createdAt: new Date().toISOString(),
-            specifications: {
-              'Display': '6.7" Super Retina XDR',
-              'Processor': 'A17 Pro',
-              'RAM': '8GB',
-              'Storage': '256GB',
-              'Camera': '48MP + 12MP + 12MP',
-              'Battery': '4422mAh'
-            }
-          },
-          {
-            _id: '3',
-            name: 'OnePlus Buds Pro 2',
-            brand: 'OnePlus',
-            category: 'Wireless Earbuds',
-            price: 11999,
-            originalPrice: 14999,
-            discount: 20,
-            rating: 4.5,
-            stock: 25,
-            images: ['https://oasis.opstatics.com/content/dam/oasis/page/2023/buds-pro-2/spec/obsidian-black-spec.png'],
-            features: ['Active Noise Cancellation', 'Hi-Res Audio', '39H Battery', 'Fast Charging', 'IP55 Water Resistance'],
-            reviews: [],
-            createdAt: new Date().toISOString(),
-            specifications: {
-              'Battery': '9H + 30H (case)',
-              'Noise Cancellation': 'Up to 48dB',
-              'Connectivity': 'Bluetooth 5.2',
-              'Water Resistance': 'IP55'
-            }
-          },
-          {
-            _id: '4',
-            name: 'Noise ColorFit Pulse 3',
-            brand: 'Noise',
-            category: 'Smart Watches',
-            price: 2999,
-            originalPrice: 3999,
-            discount: 25,
-            rating: 4.3,
-            stock: 40,
-            images: ['https://cdn.shopify.com/s/files/1/0057/8938/4802/products/1161-black_600x.png'],
-            features: ['1.96" AMOLED', 'SpO2 Monitoring', '100+ Sports Modes', '7 Days Battery', 'Heart Rate Monitor'],
-            reviews: [],
-            createdAt: new Date().toISOString(),
-            specifications: {
-              'Display': '1.96" AMOLED, 500 nits',
-              'Battery': '280mAh, 7 days',
-              'Connectivity': 'Bluetooth 5.3',
-              'Water Resistance': 'IP68'
-            }
-          },
-          {
-            _id: '5',
-            name: 'Sony WH-1000XM5',
-            brand: 'Sony',
-            category: 'Headphones',
-            price: 29990,
-            originalPrice: 34990,
-            discount: 14,
-            rating: 4.8,
-            stock: 15,
-            images: ['https://www.sony.co.in/image/5c8d0b0c9e7d191771f802d5d3e7f5d6'],
-            features: ['Noise Cancellation', '30H Battery', 'Touch Controls', 'Voice Assistant', 'Quick Charge'],
-            reviews: [],
-            createdAt: new Date().toISOString(),
-            specifications: {
-              'Battery': '30 hours with ANC',
-              'Fast Charge': '3 hours in 3 min',
-              'Noise Cancellation': 'Yes, Dual Noise Sensor'
-            }
-          },
-          {
-            _id: '6',
-            name: 'Anker 733 Power Bank',
-            brand: 'Anker',
-            category: 'Power Banks',
-            price: 4999,
-            originalPrice: 6999,
-            discount: 29,
-            rating: 4.6,
-            stock: 30,
-            images: ['https://www.anker.com/cdn/shop/files/733_1.jpg'],
-            features: ['65W Fast Charging', '10,000mAh', 'Multiple Ports', 'LED Display', 'Portable'],
-            reviews: [],
-            createdAt: new Date().toISOString(),
-            specifications: {
-              'Capacity': '10,000mAh',
-              'Output': '65W Max',
-              'Input': '65W Max',
-              'Ports': '2 USB-C, 1 USB-A'
-            }
-          },
-        ];
-        
-        // Simulate API delay
-        setTimeout(() => {
-          setProducts(mockProducts);
-          setFilteredProducts(mockProducts);
-          setLoading(false);
-        }, 1000);
-      } catch (error) {
-        console.error('Error fetching products:', error);
-        setLoading(false);
-      }
-    };
+    setSelectedCategory(searchParams.get('category') || 'All');
+    setSearchText(searchParams.get('search') || '');
+    setPage(1);
+  }, [searchParams]);
 
-    fetchProducts();
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchCatalogProducts().then(({ products: list, source: src }) => {
+      if (!active) return;
+      setProducts(list);
+      setSource(src);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  useEffect(() => {
-    let filtered = [...products];
-
-    // Apply filters
-    if (filters.category) {
-      filtered = filtered.filter(product => product.category === filters.category);
-    }
-    if (filters.brand) {
-      filtered = filtered.filter(product => product.brand === filters.brand);
-    }
-    if (filters.search) {
-      filtered = filtered.filter(product =>
-        product.name.toLowerCase().includes(filters.search.toLowerCase()) ||
-        product.brand.toLowerCase().includes(filters.search.toLowerCase()) ||
-        product.category.toLowerCase().includes(filters.search.toLowerCase())
-      );
-    }
-    if (filters.inStock) {
-      filtered = filtered.filter(product => product.stock > 0);
-    }
-    
-    filtered = filtered.filter(product =>
-      product.price >= filters.minPrice && product.price <= filters.maxPrice
-    );
-
-    // Apply sorting
-    switch (filters.sort) {
-      case 'price_asc':
-        filtered.sort((a, b) => a.price - b.price);
-        break;
-      case 'price_desc':
-        filtered.sort((a, b) => b.price - a.price);
-        break;
-      case 'rating':
-        filtered.sort((a, b) => b.rating - a.rating);
-        break;
-      case 'discount':
-        filtered.sort((a, b) => (b.discount || 0) - (a.discount || 0));
-        break;
-      default:
-        filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    }
-
-    setFilteredProducts(filtered);
-    setPage(1); // Reset to first page when filters change
-  }, [filters, products]);
-
-  const handleFilterChange = (field, value) => {
-    setFilters(prev => ({ ...prev, [field]: value }));
-  };
-
-  const clearFilters = () => {
-    setFilters({
-      category: '',
-      brand: '',
-      minPrice: 0,
-      maxPrice: 200000,
-      search: '',
-      sort: 'newest',
-      inStock: false,
+  const availableBrands = useMemo(() => {
+    const counts = {};
+    products.forEach((p) => {
+      const b = p.brand || 'U-GAUR Assured';
+      counts[b] = (counts[b] || 0) + 1;
     });
+    return Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([name]) => name);
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    const res = products.filter((p) => {
+      if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
+      if (selectedBrands.length > 0 && !selectedBrands.includes(p.brand)) return false;
+      if (p.price < priceRange[0] || p.price > priceRange[1]) return false;
+      if (p.rating < minRating) return false;
+      if (p.discountPercentage < minDiscount) return false;
+      if (assuredOnly && !p.assured) return false;
+      if (q) {
+        const matches =
+          p.name.toLowerCase().includes(q) ||
+          (p.brand || '').toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q);
+        if (!matches) return false;
+      }
+      return true;
+    });
+
+    if (sortBy === 'price-asc') return [...res].sort((a, b) => a.price - b.price);
+    if (sortBy === 'price-desc') return [...res].sort((a, b) => b.price - a.price);
+    if (sortBy === 'rating') return [...res].sort((a, b) => b.rating - a.rating);
+    if (sortBy === 'discount') return [...res].sort((a, b) => b.discountPercentage - a.discountPercentage);
+    return res;
+  }, [products, selectedCategory, searchText, selectedBrands, priceRange, minRating, minDiscount, assuredOnly, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / productsPerPage));
+  const paginatedProducts = filteredProducts.slice((page - 1) * productsPerPage, page * productsPerPage);
+
+  const toggleBrand = (brand) => {
+    setPage(1);
+    setSelectedBrands((prev) => (prev.includes(brand) ? prev.filter((b) => b !== brand) : [...prev, brand]));
   };
 
-  const getActiveFiltersCount = () => {
-    let count = 0;
-    if (filters.category) count++;
-    if (filters.brand) count++;
-    if (filters.search) count++;
-    if (filters.inStock) count++;
-    if (filters.minPrice > 0 || filters.maxPrice < 200000) count++;
-    return count;
+  const resetAllFilters = () => {
+    setSelectedCategory('All');
+    setSearchText('');
+    setSelectedBrands([]);
+    setPriceRange([0, 200000]);
+    setMinRating(0);
+    setMinDiscount(0);
+    setAssuredOnly(false);
+    setSearchParams({});
+    setPage(1);
   };
 
-  // Pagination
-  const indexOfLastProduct = page * productsPerPage;
-  const indexOfFirstProduct = indexOfLastProduct - productsPerPage;
-  const currentProducts = filteredProducts.slice(indexOfFirstProduct, indexOfLastProduct);
-  const totalPages = Math.ceil(filteredProducts.length / productsPerPage);
+  const FilterPanel = (
+    <Box sx={{ p: 2 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Filters</Typography>
+        <Button size="small" startIcon={<Clear fontSize="small" />} onClick={resetAllFilters} sx={{ textTransform: 'none', color: '#C85A17', fontWeight: 700 }}>
+          Clear All
+        </Button>
+      </Box>
+      <Divider sx={{ mb: 2 }} />
 
-  const handlePageChange = (event, value) => {
-    setPage(value);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  return (
-    <Container maxWidth="xl" sx={{ py: 4 }}>
-      {/* Header */}
-      <Box sx={{ textAlign: 'center', mb: 6 }}>
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <Typography 
-            variant={isMobile ? "h3" : "h2"} 
-            component="h1" 
-            gutterBottom 
-            sx={{ 
-              fontWeight: 'bold',
-              background: 'linear-gradient(45deg, #ff6b35, #f7931e)',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent'
+      {/* Category Facet */}
+      <Typography variant="caption" sx={{ fontWeight: 800, textTransform: 'uppercase', color: '#57534E' }}>
+        Department
+      </Typography>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 1, mb: 2 }}>
+        {STORE_CATEGORIES.map((cat) => (
+          <Button
+            key={cat.id}
+            size="small"
+            onClick={() => {
+              setSelectedCategory(cat.id);
+              setPage(1);
+            }}
+            sx={{
+              justifyContent: 'flex-start',
+              textTransform: 'none',
+              fontWeight: selectedCategory === cat.id ? 800 : 500,
+              color: selectedCategory === cat.id ? '#C85A17' : '#1B1917',
+              bgcolor: selectedCategory === cat.id ? '#FFF4ED' : 'transparent',
+              py: 0.5,
             }}
           >
-            <ElectricBolt sx={{ 
-              fontSize: { xs: 30, md: 40 }, 
-              mr: { xs: 1, sm: 2 }, 
-              verticalAlign: 'middle' 
-            }} />
-            Our Products
-          </Typography>
-          <Typography variant={isMobile ? "h6" : "h5"} color="text.secondary">
-            Discover the latest mobile devices and accessories
-          </Typography>
-        </motion.div>
+            {cat.label}
+          </Button>
+        ))}
       </Box>
+      <Divider sx={{ mb: 2 }} />
 
-      <Grid container spacing={3}>
-        {/* Filters Sidebar */}
-        <Grid item xs={12} md={3}>
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5 }}
-          >
-            <Card sx={{ 
-              borderRadius: 3, 
-              boxShadow: 3, 
-              position: 'sticky', 
-              top: 100,
-              border: '1px solid #e0e0e0'
-            }}>
-              <CardContent sx={{ p: 3 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <FilterList color="primary" />
-                    <Typography variant="h6" sx={{ fontWeight: 'bold', color: '#ff6b35' }}>
-                      Filters
-                    </Typography>
-                  </Box>
-                  
-                  {getActiveFiltersCount() > 0 && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Chip 
-                        label={`${getActiveFiltersCount()} active`} 
-                        size="small" 
-                        color="primary" 
-                        variant="outlined" 
-                      />
-                      <IconButton size="small" onClick={clearFilters} color="error">
-                        <Clear />
-                      </IconButton>
-                    </Box>
-                  )}
-                </Box>
+      {/* Price Range */}
+      <Typography variant="caption" sx={{ fontWeight: 800, textTransform: 'uppercase', color: '#57534E' }}>
+        Price Range (₹{priceRange[0].toLocaleString('en-IN')} – ₹{priceRange[1].toLocaleString('en-IN')})
+      </Typography>
+      <Slider
+        value={priceRange}
+        onChange={(_, val) => {
+          setPriceRange(val);
+          setPage(1);
+        }}
+        valueLabelDisplay="auto"
+        min={0}
+        max={200000}
+        step={500}
+        sx={{ color: '#C85A17', mt: 1, mb: 2 }}
+      />
+      <Divider sx={{ mb: 2 }} />
 
-                {/* Search Filter */}
-                <TextField
-                  fullWidth
-                  placeholder="Search products..."
-                  value={filters.search}
-                  onChange={(e) => handleFilterChange('search', e.target.value)}
-                  InputProps={{
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <Search color="action" />
-                      </InputAdornment>
-                    ),
-                  }}
-                  sx={{ mb: 3, '& .MuiOutlinedInput-root': { borderRadius: 2 } }}
-                />
+      {/* Customer Rating */}
+      <Typography variant="caption" sx={{ fontWeight: 800, textTransform: 'uppercase', color: '#57534E', display: 'block', mb: 1 }}>
+        Customer Ratings
+      </Typography>
+      {[4.5, 4.0, 3.5].map((r) => (
+        <Box key={r}>
+          <FormControlLabel
+            control={
+              <Checkbox
+                size="small"
+                checked={minRating === r}
+                onChange={() => {
+                  setMinRating(minRating === r ? 0 : r);
+                  setPage(1);
+                }}
+              />
+            }
+            label={
+              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, fontSize: '0.85rem' }}>
+                {r} <Star sx={{ fontSize: 14, color: '#1B5E3A' }} /> &amp; above
+              </Box>
+            }
+          />
+        </Box>
+      ))}
+      <Divider sx={{ my: 2 }} />
 
-                {/* Category Filter */}
-                <FormControl fullWidth sx={{ mb: 3 }}>
-                  <InputLabel>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Category sx={{ fontSize: 20 }} />
-                      Category
-                    </Box>
-                  </InputLabel>
-                  <Select
-                    value={filters.category}
-                    label="Category"
-                    onChange={(e) => handleFilterChange('category', e.target.value)}
-                    sx={{ borderRadius: 2 }}
-                  >
-                    <MenuItem value="">All Categories</MenuItem>
-                    {categories.map(category => (
-                      <MenuItem key={category.value} value={category.value}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          {category.icon}
-                          {category.label}
-                        </Box>
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+      {/* U-GAUR Assured & Discount */}
+      <FormControlLabel
+        control={
+          <Checkbox
+            size="small"
+            checked={assuredOnly}
+            onChange={(e) => {
+              setAssuredOnly(e.target.checked);
+              setPage(1);
+            }}
+          />
+        }
+        label={<Typography variant="body2" sx={{ fontWeight: 700, color: '#C85A17' }}>U-GAUR Assured</Typography>}
+      />
+      <FormControlLabel
+        control={
+          <Checkbox
+            size="small"
+            checked={minDiscount >= 15}
+            onChange={(e) => {
+              setMinDiscount(e.target.checked ? 15 : 0);
+              setPage(1);
+            }}
+          />
+        }
+        label={<Typography variant="body2">15% Off or More</Typography>}
+      />
+      <Divider sx={{ my: 2 }} />
 
-                {/* Brand Filter */}
-                <FormControl fullWidth sx={{ mb: 3 }}>
-                  <InputLabel>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <BrandingWatermark sx={{ fontSize: 20 }} />
-                      Brand
-                    </Box>
-                  </InputLabel>
-                  <Select
-                    value={filters.brand}
-                    label="Brand"
-                    onChange={(e) => handleFilterChange('brand', e.target.value)}
-                    sx={{ borderRadius: 2 }}
-                  >
-                    <MenuItem value="">All Brands</MenuItem>
-                    {brands.map(brand => (
-                      <MenuItem key={brand} value={brand}>{brand}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-
-                <Divider sx={{ my: 2 }} />
-
-                {/* Price Range */}
-                <Box sx={{ mb: 3 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                    <AttachMoney sx={{ fontSize: 20, color: '#ff6b35' }} />
-                    <Typography variant="h6" sx={{ fontWeight: 'bold', color: '#ff6b35' }}>
-                      Price Range
-                    </Typography>
-                  </Box>
-                  <Slider
-                    value={[filters.minPrice, filters.maxPrice]}
-                    onChange={(_, newValue) => {
-                      handleFilterChange('minPrice', newValue[0]);
-                      handleFilterChange('maxPrice', newValue[1]);
-                    }}
-                    valueLabelDisplay="auto"
-                    valueLabelFormat={(value) => `₹${value.toLocaleString()}`}
-                    min={0}
-                    max={200000}
-                    step={1000}
-                    sx={{ color: '#ff6b35' }}
-                  />
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1 }}>
-                    <Typography variant="body2" color="text.secondary">
-                      ₹{filters.minPrice.toLocaleString()}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      ₹{filters.maxPrice.toLocaleString()}
-                    </Typography>
-                  </Box>
-                </Box>
-
-                <Divider sx={{ my: 2 }} />
-
-                {/* Sort */}
-                <FormControl fullWidth sx={{ mb: 2 }}>
-                  <InputLabel>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Sort sx={{ fontSize: 20 }} />
-                      Sort By
-                    </Box>
-                  </InputLabel>
-                  <Select
-                    value={filters.sort}
-                    label="Sort By"
-                    onChange={(e) => handleFilterChange('sort', e.target.value)}
-                    sx={{ borderRadius: 2 }}
-                  >
-                    <MenuItem value="newest">Newest First</MenuItem>
-                    <MenuItem value="price_asc">Price: Low to High</MenuItem>
-                    <MenuItem value="price_desc">Price: High to Low</MenuItem>
-                    <MenuItem value="rating">Highest Rated</MenuItem>
-                    <MenuItem value="discount">Best Discount</MenuItem>
-                  </Select>
-                </FormControl>
-
-                {/* In Stock Filter */}
-                <Button
-                  variant={filters.inStock ? "contained" : "outlined"}
-                  onClick={() => handleFilterChange('inStock', !filters.inStock)}
-                  fullWidth
-                  sx={{ 
-                    borderRadius: 2,
-                    fontWeight: 'bold',
-                    bgcolor: filters.inStock ? '#ff6b35' : 'transparent',
-                    borderColor: '#ff6b35',
-                    color: filters.inStock ? 'white' : '#ff6b35',
-                    '&:hover': {
-                      bgcolor: filters.inStock ? '#e55a2b' : 'rgba(255,107,53,0.1)',
-                      borderColor: '#e55a2b'
-                    }
-                  }}
-                >
-                  {filters.inStock ? '✓ In Stock Only' : 'Show In Stock'}
-                </Button>
-              </CardContent>
-            </Card>
-          </motion.div>
-        </Grid>
-
-        {/* Products Grid */}
-        <Grid item xs={12} md={9}>
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.2 }}
-          >
-            {/* Results Header */}
-            <Box sx={{ 
-              display: 'flex', 
-              justifyContent: 'space-between', 
-              alignItems: 'center', 
-              mb: 3, 
-              flexWrap: 'wrap', 
-              gap: 2,
-              p: 2,
-              bgcolor: 'grey.50',
-              borderRadius: 2
-            }}>
-              <Typography variant="h6" color="text.secondary">
-                Showing {filteredProducts.length} products
-                {getActiveFiltersCount() > 0 && ` (${getActiveFiltersCount()} filter(s) applied)`}
-              </Typography>
-              
-              {getActiveFiltersCount() > 0 && (
-                <Button
-                  startIcon={<Clear />}
-                  onClick={clearFilters}
-                  variant="outlined"
-                  color="error"
+      {/* Brands */}
+      <Typography variant="caption" sx={{ fontWeight: 800, textTransform: 'uppercase', color: '#57534E', display: 'block', mb: 1 }}>
+        Brands
+      </Typography>
+      <Box sx={{ maxHeight: 220, overflowY: 'auto' }}>
+        {availableBrands.map((brand) => (
+          <Box key={brand}>
+            <FormControlLabel
+              control={
+                <Checkbox
                   size="small"
-                  sx={{ borderRadius: 2, fontWeight: 'bold' }}
-                >
-                  Clear All
-                </Button>
-              )}
-            </Box>
+                  checked={selectedBrands.includes(brand)}
+                  onChange={() => toggleBrand(brand)}
+                />
+              }
+              label={<Typography variant="body2">{brand}</Typography>}
+            />
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  );
+
+  return (
+    <Box sx={{ bgcolor: '#FAF7F2', minHeight: '100vh', py: 3 }}>
+      <Container maxWidth="xl">
+        <Grid container spacing={2.5}>
+          {/* Desktop Left Faceted Rail */}
+          <Grid item md={3} lg={2.7} sx={{ display: { xs: 'none', md: 'block' } }}>
+            <Card elevation={0} sx={{ border: '1px solid #E6DFD3', borderRadius: 2.5, position: 'sticky', top: 112 }}>
+              <CardContent sx={{ p: 0 }}>{FilterPanel}</CardContent>
+            </Card>
+          </Grid>
+
+          {/* Main Catalog Column */}
+          <Grid item xs={12} md={9} lg={9.3}>
+            {/* Flipkart-Style Top Sort & Count Bar */}
+            <Paper
+              elevation={0}
+              sx={{
+                p: 2,
+                mb: 2.5,
+                bgcolor: '#FFFFFF',
+                border: '1px solid #E6DFD3',
+                borderRadius: 2.5,
+              }}
+            >
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+                <Box>
+                  <Typography variant="h6" sx={{ fontWeight: 800, color: '#1B1917' }}>
+                    {selectedCategory === 'All' ? 'All Storefront Products' : selectedCategory}
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: '#57534E' }}>
+                    Showing {paginatedProducts.length} of {filteredProducts.length} results ({source === 'live-api' ? 'DummyJSON Live API' : 'Offline Fallback'})
+                  </Typography>
+                </Box>
+
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                  <TextField
+                    size="small"
+                    placeholder="Refine search..."
+                    value={searchText}
+                    onChange={(e) => {
+                      setSearchText(e.target.value);
+                      setPage(1);
+                    }}
+                    sx={{ width: { xs: 160, sm: 220 } }}
+                  />
+                  <Button
+                    variant="outlined"
+                    startIcon={<FilterList />}
+                    onClick={() => setMobileFilterOpen(true)}
+                    sx={{ display: { md: 'none' }, textTransform: 'none', fontWeight: 700 }}
+                  >
+                    Filters
+                  </Button>
+                </Box>
+              </Box>
+
+              {/* Flipkart Horizontal Sort Tabs */}
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', borderTop: '1px solid #F0EAE0', pt: 1.25 }}>
+                <Typography variant="caption" sx={{ fontWeight: 800, color: '#57534E', mr: 0.5 }}>
+                  Sort By:
+                </Typography>
+                {[
+                  { id: 'popularity', label: 'Relevance' },
+                  { id: 'rating', label: 'Customer Rating' },
+                  { id: 'price-asc', label: 'Price -- Low to High' },
+                  { id: 'price-desc', label: 'Price -- High to Low' },
+                  { id: 'discount', label: 'Biggest Discount' },
+                ].map((tab) => (
+                  <Chip
+                    key={tab.id}
+                    label={tab.label}
+                    size="small"
+                    onClick={() => setSortBy(tab.id)}
+                    sx={{
+                      bgcolor: sortBy === tab.id ? '#FFF4ED' : 'transparent',
+                      color: sortBy === tab.id ? '#C85A17' : '#57534E',
+                      fontWeight: sortBy === tab.id ? 800 : 600,
+                      border: '1px solid',
+                      borderColor: sortBy === tab.id ? '#C85A17' : 'transparent',
+                      cursor: 'pointer',
+                    }}
+                  />
+                ))}
+              </Box>
+            </Paper>
 
             {loading ? (
-              <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 300 }}>
-                <CircularProgress size={60} sx={{ color: '#ff6b35' }} />
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
+                <CircularProgress sx={{ color: '#C85A17' }} />
               </Box>
-            ) : filteredProducts.length === 0 ? (
-              <Box sx={{ textAlign: 'center', py: 8 }}>
-                <Typography variant="h5" color="text.secondary" gutterBottom>
-                  No products found
-                </Typography>
-                <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-                  Try adjusting your filters or search terms
-                </Typography>
-                <Button 
-                  variant="contained" 
-                  onClick={clearFilters}
-                  sx={{ bgcolor: '#ff6b35', '&:hover': { bgcolor: '#e55a2b' } }}
-                >
-                  Clear All Filters
-                </Button>
-              </Box>
+            ) : paginatedProducts.length === 0 ? (
+              <Alert
+                severity="info"
+                action={<Button size="small" onClick={resetAllFilters}>Reset Filters</Button>}
+              >
+                No products matched your current filter combination.
+              </Alert>
             ) : (
               <>
-                <Grid container spacing={3}>
-                  <AnimatePresence>
-                    {currentProducts.map((product, index) => (
-                      <Grid item xs={12} sm={6} lg={4} key={product._id}>
-                        <motion.div
-                          initial={{ opacity: 0, scale: 0.9 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.9 }}
-                          transition={{ duration: 0.3, delay: index * 0.1 }}
-                          layout
-                        >
-                          <ProductCard product={product} />
-                        </motion.div>
-                      </Grid>
-                    ))}
-                  </AnimatePresence>
+                <Grid container spacing={2.25}>
+                  {paginatedProducts.map((product) => (
+                    <Grid item xs={12} sm={6} lg={4} key={product._id}>
+                      <ProductCard product={product} />
+                    </Grid>
+                  ))}
                 </Grid>
 
-                {/* Pagination */}
                 {totalPages > 1 && (
-                  <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
                     <Pagination
                       count={totalPages}
                       page={page}
-                      onChange={handlePageChange}
-                      color="primary"
-                      size="large"
-                      showFirstButton
-                      showLastButton
-                      sx={{
-                        '& .MuiPaginationItem-root': {
-                          borderRadius: 2,
-                          fontWeight: 'bold'
-                        },
-                        '& .Mui-selected': {
-                          bgcolor: '#ff6b35 !important',
-                          color: 'white'
-                        }
+                      onChange={(_, val) => {
+                        setPage(val);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
+                      color="primary"
                     />
                   </Box>
                 )}
               </>
             )}
-          </motion.div>
+          </Grid>
         </Grid>
-      </Grid>
-    </Container>
-  );
-};
+      </Container>
 
-export default Products;
+      {/* Mobile Filter Drawer */}
+      <Drawer anchor="left" open={mobileFilterOpen} onClose={() => setMobileFilterOpen(false)}>
+        <Box sx={{ width: 290 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, pt: 1.5 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Refine Results</Typography>
+            <IconButton onClick={() => setMobileFilterOpen(false)}><Close /></IconButton>
+          </Box>
+          {FilterPanel}
+        </Box>
+      </Drawer>
+    </Box>
+  );
+}

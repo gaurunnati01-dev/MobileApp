@@ -7,7 +7,6 @@ import {
   Button,
   Box,
   Chip,
-  Rating,
   IconButton,
   Snackbar,
   Alert,
@@ -18,6 +17,8 @@ import {
   AddShoppingCart,
   FlashOn,
   CompareArrows,
+  Star,
+  Verified,
 } from '@mui/icons-material';
 import { useCart } from '../context/CartContext';
 import { useNavigate } from 'react-router-dom';
@@ -28,24 +29,25 @@ export default function ProductCard({
   onToggleCompare,
   onQuickInspect,
 }) {
-  const { addToCart } = useCart();
+  const { addToCart, toggleWishlist, isWishlisted } = useCart();
   const navigate = useNavigate();
-  const [isWishlisted, setIsWishlisted] = useState(false);
   const [snackbarOpen, setSnackbarOpen] = useState(false);
 
+  const wishlisted = isWishlisted(product._id);
   const mrp = product.mrp || Math.round(product.price * 1.18);
-  const discount = product.discountPercentage || Math.max(5, Math.round(((mrp - product.price) / mrp) * 100));
+  const discount =
+    product.discountPercentage || Math.max(5, Math.round(((mrp - product.price) / mrp) * 100));
   const emiPerMonth = Math.max(199, Math.round(product.price / 6));
 
   const handleAdd = (e) => {
     e.stopPropagation();
-    addToCart(product);
+    addToCart(product, 1);
     setSnackbarOpen(true);
   };
 
   const handleBuyNow = (e) => {
     e.stopPropagation();
-    addToCart(product);
+    addToCart(product, 1);
     navigate('/checkout');
   };
 
@@ -74,7 +76,7 @@ export default function ProductCard({
         <Box
           sx={{
             position: 'relative',
-            height: 200,
+            height: 205,
             bgcolor: '#FAF7F2',
             display: 'flex',
             alignItems: 'center',
@@ -107,7 +109,7 @@ export default function ProductCard({
             size="small"
             onClick={(e) => {
               e.stopPropagation();
-              setIsWishlisted((prev) => !prev);
+              toggleWishlist(product);
             }}
             aria-label="Toggle wishlist"
             sx={{
@@ -118,7 +120,7 @@ export default function ProductCard({
               border: '1px solid #E6DFD3',
             }}
           >
-            {isWishlisted ? (
+            {wishlisted ? (
               <Favorite sx={{ fontSize: 16, color: '#C85A17' }} />
             ) : (
               <FavoriteBorder sx={{ fontSize: 16, color: '#57534E' }} />
@@ -127,14 +129,24 @@ export default function ProductCard({
         </Box>
 
         <CardContent sx={{ flexGrow: 1, p: 2, pb: 1 }}>
-          <Typography
-            variant="caption"
-            sx={{ color: '#57534E', fontWeight: 600, display: 'block', mb: 0.3 }}
-          >
-            {product.brand || 'U-GAUR Assured'} · {product.category}
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.4, gap: 1 }}>
+            <Typography variant="caption" noWrap sx={{ color: '#57534E', fontWeight: 600 }}>
+              {product.brand || 'U-GAUR Assured'}
+            </Typography>
+            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.3, color: '#C85A17', flexShrink: 0 }}>
+              <Verified sx={{ fontSize: 13 }} />
+              <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.66rem' }}>
+                Assured
+              </Typography>
+            </Box>
+          </Box>
+
           <Typography
             variant="subtitle1"
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate(`/product/${product._id}`);
+            }}
             sx={{
               fontWeight: 700,
               color: '#1B1917',
@@ -144,29 +156,51 @@ export default function ProductCard({
               WebkitBoxOrient: 'vertical',
               overflow: 'hidden',
               minHeight: '2.6em',
+              '&:hover': { color: '#C85A17' },
             }}
           >
             {product.name}
           </Typography>
 
+          {/* Flipkart-style green rating badge */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.75 }}>
-            <Rating value={Number(product.rating) || 4.5} precision={0.1} readOnly size="small" />
-            <Typography variant="caption" sx={{ color: '#57534E', fontWeight: 600 }} className="tabular-nums">
-              ({product.rating || 4.5})
+            <Box
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.3,
+                bgcolor: '#1B5E3A',
+                color: '#FFFFFF',
+                px: 0.75,
+                py: 0.15,
+                borderRadius: 1,
+                fontSize: '0.72rem',
+                fontWeight: 700,
+              }}
+              className="tabular-nums"
+            >
+              {product.rating || 4.5}
+              <Star sx={{ fontSize: 11 }} />
+            </Box>
+            <Typography variant="caption" sx={{ color: '#78716C', fontWeight: 600 }}>
+              ({(product.reviews?.length || 12) + 40} ratings)
             </Typography>
           </Box>
 
-          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mt: 1.25 }} className="tabular-nums">
+          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mt: 1.15 }} className="tabular-nums">
             <Typography variant="h6" sx={{ fontWeight: 800, color: '#1B1917' }}>
               ₹{Number(product.price).toLocaleString('en-IN')}
             </Typography>
             <Typography variant="caption" sx={{ color: '#78716C', textDecoration: 'line-through' }}>
               ₹{mrp.toLocaleString('en-IN')}
             </Typography>
+            <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 700 }}>
+              {discount}% off
+            </Typography>
           </Box>
 
-          <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 600, display: 'block', mt: 0.25 }}>
-            No-Cost EMI from ₹{emiPerMonth.toLocaleString('en-IN')}/mo · Free delivery
+          <Typography variant="caption" sx={{ color: '#57534E', fontWeight: 600, display: 'block', mt: 0.25 }}>
+            No-Cost EMI ₹{emiPerMonth.toLocaleString('en-IN')}/mo · Free delivery
           </Typography>
         </CardContent>
 
@@ -186,7 +220,7 @@ export default function ProductCard({
               '&:hover': { bgcolor: '#9E430E', boxShadow: 'none' },
             }}
           >
-            Cart
+            Add
           </Button>
           <Button
             size="small"
@@ -202,7 +236,7 @@ export default function ProductCard({
               '&:hover': { borderColor: '#1B1917', bgcolor: '#FAF7F2' },
             }}
           >
-            Buy
+            Buy Now
           </Button>
           {onToggleCompare && (
             <IconButton

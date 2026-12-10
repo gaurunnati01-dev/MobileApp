@@ -16,7 +16,6 @@ import {
   DialogContent,
   DialogActions,
   Paper,
-  Divider,
   Table,
   TableBody,
   TableCell,
@@ -31,6 +30,14 @@ import {
   Replay,
   CreditCard,
   Close,
+  Smartphone,
+  LaptopMac,
+  Checkroom,
+  Weekend,
+  Headphones,
+  Spa,
+  Bolt,
+  ArrowForward,
 } from '@mui/icons-material';
 import { useCart } from '../context/CartContext';
 import { useNavigate } from 'react-router-dom';
@@ -39,37 +46,54 @@ import PondRippleSurface from '../components/effects/PondRippleSurface';
 import BookFlipShowcase from '../components/effects/BookFlipShowcase';
 import PhotoTrailStage from '../components/effects/PhotoTrailStage';
 import {
+  FALLBACK_PRODUCTS,
   fetchCatalogProducts,
-  checkPincodeServiceability,
+  lookupPincodeLive,
 } from '../services/catalogApi';
 
 const CATEGORIES = [
   'All',
   'Smartphones & Tech',
+  'Laptops & Audio',
   'Fashion & Apparel',
   'Home & Living',
   'Accessories',
   'Daily Essentials',
 ];
 
+const FLIPKART_TILES = [
+  { label: 'Mobiles & 5G', category: 'Smartphones & Tech', icon: <Smartphone />, bg: '#FDF0E8', color: '#C85A17' },
+  { label: 'Laptops & Pro', category: 'Laptops & Audio', icon: <LaptopMac />, bg: '#EDF4FC', color: '#1D4ED8' },
+  { label: 'Fashion Studio', category: 'Fashion & Apparel', icon: <Checkroom />, bg: '#F4EEFA', color: '#6D28D9' },
+  { label: 'Home & Kitchen', category: 'Home & Living', icon: <Weekend />, bg: '#EAF4EE', color: '#1B5E3A' },
+  { label: 'MagSafe & Audio', category: 'Accessories', icon: <Headphones />, bg: '#FEF5E6', color: '#B45309' },
+  { label: 'Beauty & Care', category: 'Daily Essentials', icon: <Spa />, bg: '#FCEEEF', color: '#BE185D' },
+];
+
 export default function Home() {
-  const { addToCart } = useCart();
+  const { addToCart, recentlyViewed, deliveryInfo, setDeliveryInfo } = useCart();
   const navigate = useNavigate();
 
-  const [products, setProducts] = useState([]);
-  const [catalogSource, setCatalogSource] = useState('loading');
+  const [products, setProducts] = useState(FALLBACK_PRODUCTS);
+  const [catalogSource, setCatalogSource] = useState('curated-seed');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchText, setSearchText] = useState('');
   const [sortBy, setSortBy] = useState('featured');
 
-  const [pincode, setPincode] = useState('560001');
-  const [pincodeResult, setPincodeResult] = useState(() =>
-    checkPincodeServiceability('560001')
-  );
+  const [pincode, setPincode] = useState(deliveryInfo?.pincode || '560001');
+  const [checkingPin, setCheckingPin] = useState(false);
 
   const [inspectProduct, setInspectProduct] = useState(null);
   const [compareList, setCompareList] = useState([]);
   const [compareOpen, setCompareOpen] = useState(false);
+
+  // Deal countdown state (4h 22m live tick)
+  const [secondsLeft, setSecondsLeft] = useState(4 * 3600 + 22 * 60 + 18);
+
+  useEffect(() => {
+    const id = setInterval(() => setSecondsLeft((s) => (s > 0 ? s - 1 : 4 * 3600)), 1000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -103,6 +127,21 @@ export default function Home() {
     return list;
   }, [products, selectedCategory, searchText, sortBy]);
 
+  // Amazon Quad Bento Buckets
+  const quadBuckets = useMemo(() => {
+    const topTech = products.filter((p) => p.category === 'Smartphones & Tech' || p.category === 'Laptops & Audio').slice(0, 4);
+    const wardrobe = products.filter((p) => p.category === 'Fashion & Apparel').slice(0, 4);
+    const home = products.filter((p) => p.category === 'Home & Living' || p.category === 'Daily Essentials').slice(0, 4);
+    const bigDiscounts = [...products].sort((a, b) => b.discountPercentage - a.discountPercentage).slice(0, 4);
+
+    return [
+      { title: 'Up to 35% off | Flagship Tech', items: topTech.length ? topTech : products.slice(0, 4), cat: 'Smartphones & Tech' },
+      { title: 'Refresh Wardrobe | Bestsellers', items: wardrobe.length ? wardrobe : products.slice(0, 4), cat: 'Fashion & Apparel' },
+      { title: 'Home, Kitchen & Care Picks', items: home.length ? home : products.slice(0, 4), cat: 'Home & Living' },
+      { title: 'Lowest Prices Today | Super Deals', items: bigDiscounts, cat: 'All' },
+    ];
+  }, [products]);
+
   const handleToggleCompare = (product) => {
     setCompareList((prev) => {
       const exists = prev.some((item) => item._id === product._id);
@@ -112,22 +151,81 @@ export default function Home() {
     });
   };
 
-  const handleCheckPincode = (e) => {
+  const handleCheckPincode = async (e) => {
     e.preventDefault();
-    setPincodeResult(checkPincodeServiceability(pincode));
+    setCheckingPin(true);
+    const res = await lookupPincodeLive(pincode);
+    setCheckingPin(false);
+    setDeliveryInfo(res);
   };
+
+  const hrs = String(Math.floor(secondsLeft / 3600)).padStart(2, '0');
+  const mins = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, '0');
+  const secs = String(secondsLeft % 60).padStart(2, '0');
 
   return (
     <Box sx={{ bgcolor: '#FAF7F2', minHeight: '100vh', pb: 8 }}>
-      <Container maxWidth="xl" sx={{ pt: { xs: 2.5, md: 3.5 } }}>
-        {/* Hero Zone: Pond Ripple Surface + Book Flip Lookbook */}
+      <Container maxWidth="xl" sx={{ pt: { xs: 2, md: 3 } }}>
+        {/* Flipkart-Style Visual Category Quick-Jump Row */}
+        <Paper
+          elevation={0}
+          sx={{
+            p: { xs: 1.5, md: 2 },
+            mb: 3,
+            bgcolor: '#FFFFFF',
+            border: '1px solid #E6DFD3',
+            borderRadius: 2.5,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+            gap: 1.5,
+          }}
+        >
+          {FLIPKART_TILES.map((tile) => (
+            <Box
+              key={tile.label}
+              onClick={() => navigate(`/products?category=${encodeURIComponent(tile.category)}`)}
+              sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 0.75,
+                py: 1,
+                px: 1,
+                borderRadius: 2,
+                cursor: 'pointer',
+                transition: 'transform 0.2s ease, background-color 0.2s ease',
+                '&:hover': { bgcolor: '#FAF7F2', transform: 'translateY(-2px)' },
+              }}
+            >
+              <Box
+                sx={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: '14px',
+                  bgcolor: tile.bg,
+                  color: tile.color,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {tile.icon}
+              </Box>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: '#1B1917', textAlign: 'center' }}>
+                {tile.label}
+              </Typography>
+            </Box>
+          ))}
+        </Paper>
+
+        {/* Hero Zone: Pond Ripple Surface + 3D Book Flip Lookbook */}
         <PondRippleSurface
           sx={{
             bgcolor: '#F3EDE2',
             border: '1px solid #E6DFD3',
             borderRadius: 3.5,
-            p: { xs: 2.5, sm: 4, md: 5 },
-            mb: 3.5,
+            p: { xs: 2.5, sm: 4, md: 4.5 },
+            mb: 3,
           }}
         >
           <Grid container spacing={4} alignItems="center">
@@ -135,7 +233,7 @@ export default function Home() {
               <Chip
                 label={
                   catalogSource === 'live-api'
-                    ? 'U-GAUR CURATED MARKETPLACE · LIVE API CATALOG'
+                    ? 'U-GAUR MARKETPLACE · LIVE API + INDIA POSTAL PINCODE'
                     : 'U-GAUR CURATED MARKETPLACE'
                 }
                 size="small"
@@ -144,14 +242,14 @@ export default function Home() {
                   border: '1px solid #E6DFD3',
                   color: '#C85A17',
                   fontWeight: 700,
-                  fontSize: '0.7rem',
-                  mb: 2,
+                  fontSize: '0.68rem',
+                  mb: 1.75,
                 }}
               />
               <Typography
                 variant="h2"
                 sx={{
-                  fontSize: { xs: '2rem', sm: '2.6rem', md: '3rem' },
+                  fontSize: { xs: '1.9rem', sm: '2.5rem', md: '2.9rem' },
                   fontWeight: 800,
                   color: '#1B1917',
                   lineHeight: 1.1,
@@ -159,16 +257,16 @@ export default function Home() {
                   mb: 1.5,
                 }}
               >
-                Built for everyday shopping, backed by real delivery clarity.
+                Everyday shopping at scale, with honest delivery clarity.
               </Typography>
               <Typography
                 variant="body1"
-                sx={{ color: '#57534E', maxWidth: 560, mb: 3, lineHeight: 1.6 }}
+                sx={{ color: '#57534E', maxWidth: 560, mb: 2.75, lineHeight: 1.6 }}
               >
-                Shop verified electronics, wardrobe staples, and home gear with upfront pincode SLA estimates, side-by-side product comparisons, and No-Cost EMI breakdowns.
+                Shop verified smartphones, laptops, fashion, and home essentials with live postal pincode ETA verification, Bank/UPI instant offers, side-by-side comparisons, and No-Cost EMI.
               </Typography>
 
-              {/* Inline Pincode ETA Checker */}
+              {/* Inline Live Postal Pincode SLA Checker */}
               <Box
                 component="form"
                 onSubmit={handleCheckPincode}
@@ -178,20 +276,21 @@ export default function Home() {
                   gap: 1.25,
                   alignItems: 'center',
                   maxWidth: 460,
-                  mb: 1.5,
+                  mb: 1.25,
                 }}
               >
                 <TextField
                   size="small"
-                  label="Check delivery pincode"
+                  label="Check delivery pincode (e.g. 560001)"
                   value={pincode}
                   onChange={(e) => setPincode(e.target.value)}
                   inputProps={{ maxLength: 6 }}
-                  sx={{ bgcolor: '#FFFFFF', borderRadius: 1.5, flex: 1, minWidth: 180 }}
+                  sx={{ bgcolor: '#FFFFFF', borderRadius: 1.5, flex: 1, minWidth: 200 }}
                 />
                 <Button
                   type="submit"
                   variant="contained"
+                  disabled={checkingPin}
                   disableElevation
                   sx={{
                     bgcolor: '#17191C',
@@ -203,16 +302,16 @@ export default function Home() {
                     '&:hover': { bgcolor: '#2D3035' },
                   }}
                 >
-                  Verify ETA
+                  {checkingPin ? 'Checking...' : 'Verify ETA'}
                 </Button>
               </Box>
-              {pincodeResult.valid ? (
-                <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 700 }}>
-                  ✓ Pincode {pincodeResult.pincode}: Delivery {pincodeResult.eta} · COD &amp; Free Shipping above ₹499
+              {deliveryInfo?.valid ? (
+                <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 700, display: 'block' }}>
+                  ✓ Delivering to {deliveryInfo.hub || deliveryInfo.city} ({deliveryInfo.pincode}): {deliveryInfo.eta} · COD &amp; Free Shipping above ₹499
                 </Typography>
               ) : (
                 <Typography variant="caption" sx={{ color: '#B45309', fontWeight: 600 }}>
-                  {pincodeResult.message}
+                  {deliveryInfo?.message}
                 </Typography>
               )}
             </Grid>
@@ -220,12 +319,139 @@ export default function Home() {
             <Grid item xs={12} lg={6}>
               <BookFlipShowcase
                 items={products}
-                onAddToCart={(item) => addToCart(item)}
+                onAddToCart={(item) => addToCart(item, 1)}
                 onInspect={(item) => setInspectProduct(item)}
               />
             </Grid>
           </Grid>
         </PondRippleSurface>
+
+        {/* Bank Offers & Live Countdown Deal Strip */}
+        <Paper
+          elevation={0}
+          sx={{
+            p: { xs: 1.75, sm: 2.25 },
+            mb: 3,
+            bgcolor: '#17191C',
+            color: '#FFFFFF',
+            borderRadius: 2.5,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 2,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+            <Bolt sx={{ color: '#FDE047' }} />
+            <Box>
+              <Typography variant="subtitle1" sx={{ fontWeight: 800, lineHeight: 1.2 }}>
+                Flash Deals of the Day
+              </Typography>
+              <Typography variant="caption" sx={{ color: '#CBD5E1' }}>
+                Extra 10% Instant Savings on HDFC/ICICI Cards &amp; U-GAUR UPI · Code: UGAUR10
+              </Typography>
+            </Box>
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Chip
+              label={`Ends in ${hrs}h : ${mins}m : ${secs}s`}
+              sx={{ bgcolor: '#C85A17', color: '#FFFFFF', fontWeight: 800 }}
+              className="tabular-nums"
+            />
+            <Button
+              size="small"
+              endIcon={<ArrowForward fontSize="small" />}
+              onClick={() => navigate('/offers')}
+              sx={{ color: '#FDE047', textTransform: 'none', fontWeight: 700 }}
+            >
+              All Coupons
+            </Button>
+          </Box>
+        </Paper>
+
+        {/* Amazon Quad-Grid Curated Bento Cards */}
+        <Grid container spacing={2.25} sx={{ mb: 3.5 }}>
+          {quadBuckets.map((bucket) => (
+            <Grid item xs={12} sm={6} lg={3} key={bucket.title}>
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2,
+                  height: '100%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  bgcolor: '#FFFFFF',
+                  border: '1px solid #E6DFD3',
+                  borderRadius: 2.5,
+                }}
+              >
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#1B1917', mb: 1.5 }}>
+                  {bucket.title}
+                </Typography>
+                <Grid container spacing={1.25} sx={{ flex: 1 }}>
+                  {bucket.items.slice(0, 4).map((item) => (
+                    <Grid item xs={6} key={item._id}>
+                      <Box
+                        onClick={() => navigate(`/product/${item._id}`)}
+                        sx={{
+                          cursor: 'pointer',
+                          '&:hover img': { transform: 'scale(1.05)' },
+                        }}
+                      >
+                        <Box
+                          sx={{
+                            height: 84,
+                            bgcolor: '#FAF7F2',
+                            borderRadius: 1.5,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            p: 1,
+                            mb: 0.5,
+                          }}
+                        >
+                          <img
+                            src={item.image}
+                            alt={item.name}
+                            loading="lazy"
+                            style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain', transition: 'transform 0.2s ease' }}
+                          />
+                        </Box>
+                        <Typography variant="caption" noWrap sx={{ display: 'block', fontWeight: 600, color: '#1B1917' }}>
+                          {item.name}
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 700 }} className="tabular-nums">
+                          ₹{Number(item.price).toLocaleString('en-IN')}
+                        </Typography>
+                      </Box>
+                    </Grid>
+                  ))}
+                </Grid>
+                <Button
+                  size="small"
+                  onClick={() =>
+                    navigate(
+                      bucket.cat === 'All'
+                        ? '/products'
+                        : `/products?category=${encodeURIComponent(bucket.cat)}`
+                    )
+                  }
+                  sx={{
+                    mt: 1.5,
+                    p: 0,
+                    justifyContent: 'flex-start',
+                    color: '#C85A17',
+                    textTransform: 'none',
+                    fontWeight: 700,
+                  }}
+                >
+                  Explore collection →
+                </Button>
+              </Paper>
+            </Grid>
+          ))}
+        </Grid>
 
         {/* Value Proposition Trust Strip */}
         <Grid container spacing={2} sx={{ mb: 3.5 }}>
@@ -250,22 +476,21 @@ export default function Home() {
               >
                 <Box
                   sx={{
-                    width: 36,
-                    height: 36,
+                    width: 38,
+                    height: 38,
                     borderRadius: 2,
-                    bgcolor: '#FAF7F2',
-                    border: '1px solid #E6DFD3',
+                    bgcolor: '#FFF4ED',
                     color: '#C85A17',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    shrink: 0,
+                    flexShrink: 0,
                   }}
                 >
                   {perk.icon}
                 </Box>
                 <Box>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1B1917', lineHeight: 1.2 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1B1917' }}>
                     {perk.title}
                   </Typography>
                   <Typography variant="caption" sx={{ color: '#57534E' }}>
@@ -277,58 +502,53 @@ export default function Home() {
           ))}
         </Grid>
 
-        {/* Interactive Cursor Photo Trail Banner */}
-        <Box sx={{ mb: 4 }}>
-          <PhotoTrailStage items={products.slice(0, 8)} />
-        </Box>
+        {/* Photo Trail Discovery Strip */}
+        <PhotoTrailStage items={products} />
 
-        {/* Catalog Filter + Search + Sort Bar */}
+        {/* Category Filter + Sort Bar */}
         <Box
           sx={{
+            mt: 4,
+            mb: 3,
             display: 'flex',
-            flexDirection: { xs: 'column', md: 'row' },
-            alignItems: { xs: 'stretch', md: 'center' },
+            flexWrap: 'wrap',
+            alignItems: 'center',
             justifyContent: 'space-between',
             gap: 2,
-            mb: 3,
           }}
         >
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-            {CATEGORIES.map((cat) => (
-              <Chip
-                key={cat}
-                label={cat}
-                clickable
-                onClick={() => setSelectedCategory(cat)}
-                sx={{
-                  fontWeight: 600,
-                  bgcolor: selectedCategory === cat ? '#17191C' : '#FFFFFF',
-                  color: selectedCategory === cat ? '#FFFFFF' : '#57534E',
-                  border: '1px solid',
-                  borderColor: selectedCategory === cat ? '#17191C' : '#E6DFD3',
-                  '&:hover': {
-                    bgcolor: selectedCategory === cat ? '#17191C' : '#F3EDE2',
-                  },
-                }}
-              />
-            ))}
+            {CATEGORIES.map((category) => {
+              const active = selectedCategory === category;
+              return (
+                <Chip
+                  key={category}
+                  label={category}
+                  onClick={() => setSelectedCategory(category)}
+                  sx={{
+                    bgcolor: active ? '#17191C' : '#FFFFFF',
+                    color: active ? '#FFFFFF' : '#1B1917',
+                    border: '1px solid',
+                    borderColor: active ? '#17191C' : '#E6DFD3',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                />
+              );
+            })}
           </Box>
 
-          <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
             <TextField
               size="small"
-              placeholder="Filter catalog..."
+              placeholder="Filter visible catalog..."
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              sx={{ bgcolor: '#FFFFFF', minWidth: 180 }}
+              sx={{ bgcolor: '#FFFFFF', minWidth: 200 }}
             />
             <FormControl size="small" sx={{ minWidth: 165, bgcolor: '#FFFFFF' }}>
               <InputLabel>Sort By</InputLabel>
-              <Select
-                value={sortBy}
-                label="Sort By"
-                onChange={(e) => setSortBy(e.target.value)}
-              >
+              <Select value={sortBy} label="Sort By" onChange={(e) => setSortBy(e.target.value)}>
                 <MenuItem value="featured">Featured Picks</MenuItem>
                 <MenuItem value="price-asc">Price: Low to High</MenuItem>
                 <MenuItem value="price-desc">Price: High to Low</MenuItem>
@@ -336,16 +556,24 @@ export default function Home() {
                 <MenuItem value="discount">Biggest Savings</MenuItem>
               </Select>
             </FormControl>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => navigate('/products')}
+              sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#C85A17', color: '#C85A17' }}
+            >
+              View All Filters →
+            </Button>
           </Box>
         </Box>
 
-        {/* Product Grid */}
+        {/* Product Catalog Grid */}
         <Grid container spacing={2.5}>
           {visibleProducts.slice(0, 16).map((product) => (
             <Grid item xs={12} sm={6} md={4} lg={3} key={product._id}>
               <ProductCard
                 product={product}
-                isCompared={compareList.some((c) => c._id === product._id)}
+                isCompared={compareList.some((i) => i._id === product._id)}
                 onToggleCompare={handleToggleCompare}
                 onQuickInspect={(item) => setInspectProduct(item)}
               />
@@ -353,186 +581,117 @@ export default function Home() {
           ))}
         </Grid>
 
-        {visibleProducts.length === 0 && (
-          <Alert severity="info" sx={{ mt: 3 }}>
-            No matching products found. Try clearing your filter or switching category.
-          </Alert>
+        {/* Recently Viewed Section (if any) */}
+        {recentlyViewed.length > 0 && (
+          <Box sx={{ mt: 5 }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, color: '#1B1917', mb: 2 }}>
+              Recently Viewed Items
+            </Typography>
+            <Grid container spacing={2}>
+              {recentlyViewed.slice(0, 4).map((item) => (
+                <Grid item xs={6} sm={3} key={item._id}>
+                  <Paper
+                    elevation={0}
+                    onClick={() => navigate(`/product/${item._id}`)}
+                    sx={{
+                      p: 1.5,
+                      bgcolor: '#FFFFFF',
+                      border: '1px solid #E6DFD3',
+                      borderRadius: 2,
+                      cursor: 'pointer',
+                      '&:hover': { borderColor: '#C85A17' },
+                    }}
+                  >
+                    <Box sx={{ height: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 1 }}>
+                      <img src={item.image} alt={item.name} style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} />
+                    </Box>
+                    <Typography variant="body2" noWrap sx={{ fontWeight: 700 }}>{item.name}</Typography>
+                    <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 700 }}>
+                      ₹{Number(item.price).toLocaleString('en-IN')}
+                    </Typography>
+                  </Paper>
+                </Grid>
+              ))}
+            </Grid>
+          </Box>
         )}
       </Container>
 
-      {/* Sticky Compare Bar */}
+      {/* Floating Comparison Bar */}
       {compareList.length > 0 && (
         <Paper
-          elevation={6}
+          elevation={8}
           sx={{
             position: 'fixed',
             bottom: 16,
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 1200,
+            px: 2.5,
+            py: 1.25,
             bgcolor: '#17191C',
             color: '#FFFFFF',
             borderRadius: 3,
-            px: 2.5,
-            py: 1.5,
             display: 'flex',
             alignItems: 'center',
             gap: 2,
             flexWrap: 'wrap',
-            maxWidth: '92vw',
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <CompareArrows sx={{ color: '#E0793B' }} />
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>
-              Compare ({compareList.length}/3):
-            </Typography>
-            <Typography variant="caption" sx={{ color: '#D6D3D1' }}>
-              {compareList.map((i) => i.brand).join(' · ')}
-            </Typography>
-          </Box>
-          <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button
-              size="small"
-              variant="contained"
-              onClick={() => setCompareOpen(true)}
-              sx={{ bgcolor: '#C85A17', textTransform: 'none', fontWeight: 600 }}
-            >
-              Compare Side-by-Side
-            </Button>
-            <Button
-              size="small"
-              onClick={() => setCompareList([])}
-              sx={{ color: '#A8A29E', textTransform: 'none' }}
-            >
-              Clear
-            </Button>
-          </Box>
+          <CompareArrows sx={{ color: '#E0793B' }} />
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            {compareList.length} selected for comparison
+          </Typography>
+          <Button
+            size="small"
+            variant="contained"
+            disabled={compareList.length < 2}
+            onClick={() => setCompareOpen(true)}
+            sx={{ bgcolor: '#C85A17', textTransform: 'none', fontWeight: 700 }}
+          >
+            Compare Now
+          </Button>
+          <Button
+            size="small"
+            onClick={() => setCompareList([])}
+            sx={{ color: '#CBD5E1', textTransform: 'none' }}
+          >
+            Clear
+          </Button>
         </Paper>
       )}
 
-      {/* Quick Product Inspect Modal */}
-      <Dialog
-        open={Boolean(inspectProduct)}
-        onClose={() => setInspectProduct(null)}
-        maxWidth="md"
-        fullWidth
-      >
-        {inspectProduct && (
-          <>
-            <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Box>
-                <Typography variant="caption" sx={{ color: '#57534E', fontWeight: 700 }}>
-                  {inspectProduct.brand} · {inspectProduct.category}
-                </Typography>
-                <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                  {inspectProduct.name}
-                </Typography>
-              </Box>
-              <Button size="small" onClick={() => setInspectProduct(null)}>
-                <Close />
-              </Button>
-            </DialogTitle>
-            <Divider />
-            <DialogContent>
-              <Grid container spacing={3} alignItems="center">
-                <Grid item xs={12} md={5}>
-                  <Box
-                    sx={{
-                      bgcolor: '#FAF7F2',
-                      borderRadius: 2,
-                      p: 2,
-                      height: 240,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <img
-                      src={inspectProduct.image}
-                      alt={inspectProduct.name}
-                      style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
-                    />
-                  </Box>
-                </Grid>
-                <Grid item xs={12} md={7}>
-                  <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, mb: 1.5 }} className="tabular-nums">
-                    <Typography variant="h4" sx={{ fontWeight: 800 }}>
-                      ₹{inspectProduct.price.toLocaleString('en-IN')}
-                    </Typography>
-                    <Typography variant="body1" sx={{ color: '#78716C', textDecoration: 'line-through' }}>
-                      ₹{inspectProduct.mrp.toLocaleString('en-IN')}
-                    </Typography>
-                    <Chip label={`${inspectProduct.discountPercentage}% OFF`} size="small" sx={{ bgcolor: '#EAF4EE', color: '#1B5E3A', fontWeight: 700 }} />
-                  </Box>
-                  <Typography variant="body2" sx={{ color: '#57534E', mb: 2, lineHeight: 1.6 }}>
-                    {inspectProduct.description}
-                  </Typography>
-                  <Paper elevation={0} sx={{ p: 1.5, bgcolor: '#FAF7F2', border: '1px solid #E6DFD3', borderRadius: 2 }}>
-                    <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: '#1B1917' }}>
-                      Delivery: {inspectProduct.shippingInformation}
-                    </Typography>
-                    <Typography variant="caption" sx={{ display: 'block', color: '#57534E' }}>
-                      Warranty: {inspectProduct.warrantyInformation} · In Stock ({inspectProduct.stock} units)
-                    </Typography>
-                  </Paper>
-                </Grid>
-              </Grid>
-            </DialogContent>
-            <DialogActions sx={{ p: 2 }}>
-              <Button onClick={() => setInspectProduct(null)}>Close</Button>
-              <Button
-                variant="contained"
-                onClick={() => {
-                  addToCart(inspectProduct);
-                  setInspectProduct(null);
-                  navigate('/cart');
-                }}
-                sx={{ bgcolor: '#C85A17', '&:hover': { bgcolor: '#9E430E' }, textTransform: 'none', fontWeight: 700 }}
-              >
-                Add to Cart &amp; Checkout
-              </Button>
-            </DialogActions>
-          </>
-        )}
-      </Dialog>
-
-      {/* Compare Dialog */}
+      {/* Side-by-Side Comparison Modal */}
       <Dialog open={compareOpen} onClose={() => setCompareOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontWeight: 800 }}>Side-by-Side Product Comparison</DialogTitle>
-        <DialogContent>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 800 }}>
+          Side-by-Side Specification Comparison
+          <Button size="small" onClick={() => setCompareOpen(false)} startIcon={<Close />}>
+            Close
+          </Button>
+        </DialogTitle>
+        <DialogContent dividers>
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ fontWeight: 700 }}>Attribute</TableCell>
+                <TableCell sx={{ fontWeight: 700 }}>Metric</TableCell>
                 {compareList.map((item) => (
-                  <TableCell key={item._id} sx={{ fontWeight: 700 }}>
-                    {item.name}
-                  </TableCell>
+                  <TableCell key={item._id} sx={{ fontWeight: 700 }}>{item.name}</TableCell>
                 ))}
               </TableRow>
             </TableHead>
             <TableBody>
               <TableRow>
-                <TableCell>Offer Price</TableCell>
+                <TableCell>Price</TableCell>
                 {compareList.map((item) => (
-                  <TableCell key={item._id} className="tabular-nums" sx={{ fontWeight: 700 }}>
-                    ₹{item.price.toLocaleString('en-IN')}
+                  <TableCell key={item._id} sx={{ fontWeight: 800, color: '#C85A17' }}>
+                    ₹{Number(item.price).toLocaleString('en-IN')}
                   </TableCell>
                 ))}
               </TableRow>
               <TableRow>
-                <TableCell>Discount</TableCell>
+                <TableCell>Rating</TableCell>
                 {compareList.map((item) => (
-                  <TableCell key={item._id} sx={{ color: '#1B5E3A', fontWeight: 700 }}>
-                    {item.discountPercentage}% OFF
-                  </TableCell>
-                ))}
-              </TableRow>
-              <TableRow>
-                <TableCell>Customer Rating</TableCell>
-                {compareList.map((item) => (
-                  <TableCell key={item._id}>★ {item.rating} / 5</TableCell>
+                  <TableCell key={item._id}>{item.rating} / 5</TableCell>
                 ))}
               </TableRow>
               <TableRow>
@@ -541,12 +700,82 @@ export default function Home() {
                   <TableCell key={item._id}>{item.warrantyInformation}</TableCell>
                 ))}
               </TableRow>
+              <TableRow>
+                <TableCell>Delivery</TableCell>
+                {compareList.map((item) => (
+                  <TableCell key={item._id}>{item.shippingInformation}</TableCell>
+                ))}
+              </TableRow>
             </TableBody>
           </Table>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCompareOpen(false)}>Done</Button>
-        </DialogActions>
+      </Dialog>
+
+      {/* Product Quick Inspect Modal */}
+      <Dialog open={Boolean(inspectProduct)} onClose={() => setInspectProduct(null)} maxWidth="sm" fullWidth>
+        {inspectProduct && (
+          <>
+            <DialogTitle sx={{ fontWeight: 800 }}>{inspectProduct.name}</DialogTitle>
+            <DialogContent dividers>
+              <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2.5 }}>
+                <Box
+                  sx={{
+                    width: { xs: '100%', sm: 200 },
+                    height: 200,
+                    bgcolor: '#FAF7F2',
+                    borderRadius: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    p: 2,
+                    flexShrink: 0,
+                  }}
+                >
+                  <img
+                    src={inspectProduct.image}
+                    alt={inspectProduct.name}
+                    style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
+                  />
+                </Box>
+                <Box>
+                  <Typography variant="h5" sx={{ fontWeight: 800, color: '#1B1917', mb: 0.5 }} className="tabular-nums">
+                    ₹{Number(inspectProduct.price).toLocaleString('en-IN')}
+                  </Typography>
+                  <Alert severity="success" sx={{ py: 0.25, mb: 1.5 }}>
+                    {inspectProduct.shippingInformation} · {inspectProduct.warrantyInformation}
+                  </Alert>
+                  <Typography variant="body2" sx={{ color: '#57534E', lineHeight: 1.6 }}>
+                    {inspectProduct.description}
+                  </Typography>
+                </Box>
+              </Box>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setInspectProduct(null)} sx={{ textTransform: 'none' }}>Close</Button>
+              <Button
+                variant="outlined"
+                onClick={() => {
+                  const id = inspectProduct._id;
+                  setInspectProduct(null);
+                  navigate(`/product/${id}`);
+                }}
+                sx={{ textTransform: 'none', fontWeight: 600 }}
+              >
+                Full Details
+              </Button>
+              <Button
+                variant="contained"
+                onClick={() => {
+                  addToCart(inspectProduct, 1);
+                  setInspectProduct(null);
+                }}
+                sx={{ bgcolor: '#C85A17', textTransform: 'none', fontWeight: 700 }}
+              >
+                Add to Cart
+              </Button>
+            </DialogActions>
+          </>
+        )}
       </Dialog>
     </Box>
   );

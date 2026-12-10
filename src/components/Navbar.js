@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   AppBar,
   Toolbar,
@@ -17,6 +17,16 @@ import {
   Alert,
   Menu,
   MenuItem,
+  Drawer,
+  List,
+  ListItem,
+  ListItemAvatar,
+  ListItemText,
+  Avatar,
+  Divider,
+  Select,
+  Paper,
+  Chip,
 } from '@mui/material';
 import {
   Search,
@@ -27,57 +37,111 @@ import {
   Build,
   Storefront,
   Logout,
+  FavoriteBorder,
+  Favorite,
+  ReceiptLong,
+  DeleteOutline,
+  Close,
 } from '@mui/icons-material';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { checkPincodeServiceability } from '../services/catalogApi';
-
-const QUICK_CATEGORIES = [
-  'All Categories',
-  'Smartphones & Tech',
-  'Fashion & Apparel',
-  'Home & Living',
-  'Accessories',
-  'Daily Essentials',
-];
+import {
+  STORE_CATEGORIES,
+  lookupPincodeLive,
+  searchProductsAutocomplete,
+} from '../services/catalogApi';
 
 export default function Navbar() {
-  const { getCartItemsCount } = useCart();
+  const {
+    getCartItemsCount,
+    getCartTotal,
+    wishlist,
+    toggleWishlist,
+    addToCart,
+    orders,
+    deliveryInfo,
+    setDeliveryInfo,
+  } = useCart();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
+  const [searchCategory, setSearchCategory] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
   const [pincodeDialog, setPincodeDialog] = useState(false);
-  const [pincodeInput, setPincodeInput] = useState('560001');
-  const [deliveryInfo, setDeliveryInfo] = useState(() => checkPincodeServiceability('560001'));
+  const [pincodeInput, setPincodeInput] = useState(deliveryInfo?.pincode || '560001');
+  const [pincodeFeedback, setPincodeFeedback] = useState(null);
+  const [checkingPin, setCheckingPin] = useState(false);
+
   const [anchorEl, setAnchorEl] = useState(null);
+  const [wishlistOpen, setWishlistOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
+
+  const searchWrapRef = useRef(null);
+
+  useEffect(() => {
+    const q = searchTerm.trim();
+    if (q.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      searchProductsAutocomplete(q).then((hits) => setSuggestions(hits));
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   const handleSearch = (e) => {
     e.preventDefault();
-    const q = searchTerm.trim();
-    navigate(q ? `/products?search=${encodeURIComponent(q)}` : '/products');
+    setShowSuggestions(false);
+    const params = new URLSearchParams();
+    if (searchTerm.trim()) params.set('search', searchTerm.trim());
+    if (searchCategory && searchCategory !== 'All') params.set('category', searchCategory);
+    const qs = params.toString();
+    navigate(qs ? `/products?${qs}` : '/products');
   };
 
-  const handleApplyPincode = () => {
-    const res = checkPincodeServiceability(pincodeInput);
-    setDeliveryInfo(res);
-    if (res.valid) setPincodeDialog(false);
+  const handleApplyPincode = async () => {
+    setCheckingPin(true);
+    const res = await lookupPincodeLive(pincodeInput);
+    setCheckingPin(false);
+    setPincodeFeedback(res);
+    if (res.valid) {
+      setDeliveryInfo(res);
+      setTimeout(() => setPincodeDialog(false), 350);
+    }
   };
+
+  const cartCount = getCartItemsCount ? getCartItemsCount() : 0;
+  const cartTotal = getCartTotal ? getCartTotal() : 0;
 
   return (
     <Box sx={{ position: 'sticky', top: 0, zIndex: 1100 }}>
+      {/* Primary Amazon/Flipkart Header Bar */}
       <AppBar
         position="static"
         elevation={0}
         sx={{
-          bgcolor: '#17191C',
+          bgcolor: '#131921',
           color: '#FFFFFF',
-          borderBottom: '1px solid #2A2D32',
+          borderBottom: '1px solid #262E3A',
         }}
       >
         <Container maxWidth="xl">
-          <Toolbar disableGutters sx={{ gap: { xs: 1, sm: 2 }, py: 0.75, flexWrap: 'wrap' }}>
+          <Toolbar disableGutters sx={{ gap: { xs: 1, sm: 1.75 }, py: 0.75, flexWrap: 'wrap' }}>
             {/* U-GAUR Brand */}
             <Box
               onClick={() => navigate('/')}
@@ -86,7 +150,7 @@ export default function Navbar() {
                 alignItems: 'center',
                 gap: 1,
                 cursor: 'pointer',
-                mr: { md: 1 },
+                mr: { md: 0.5 },
               }}
             >
               <Box
@@ -108,97 +172,191 @@ export default function Navbar() {
               <Box>
                 <Typography
                   variant="h6"
-                  sx={{ fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.05, color: '#FFFFFF' }}
+                  sx={{ fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.02, color: '#FFFFFF' }}
                 >
                   U-GAUR
                 </Typography>
-                <Typography variant="caption" sx={{ color: '#A8A29E', fontSize: '0.68rem', display: 'block' }}>
-                  Smart Commerce
+                <Typography variant="caption" sx={{ color: '#F3D0B8', fontSize: '0.64rem', display: 'block' }}>
+                  Smart Marketplace
                 </Typography>
               </Box>
             </Box>
 
-            {/* Pincode Location Pill */}
+            {/* Live Pincode Selector */}
             <Button
               size="small"
               startIcon={<LocationOn sx={{ color: '#E0793B' }} />}
-              onClick={() => setPincodeDialog(true)}
+              onClick={() => {
+                setPincodeFeedback(null);
+                setPincodeDialog(true);
+              }}
               sx={{
                 display: { xs: 'none', lg: 'inline-flex' },
                 color: '#E7E5E4',
                 textTransform: 'none',
                 textAlign: 'left',
-                border: '1px solid #2E3238',
-                borderRadius: 2,
-                px: 1.5,
-                py: 0.5,
+                border: '1px solid #2A3441',
+                borderRadius: 1.5,
+                px: 1.25,
+                py: 0.45,
                 lineHeight: 1.15,
-                '&:hover': { bgcolor: '#23262B', borderColor: '#57534E' },
+                '&:hover': { bgcolor: '#1D2530', borderColor: '#57534E' },
               }}
             >
               <Box>
-                <Typography variant="caption" sx={{ color: '#A8A29E', display: 'block', fontSize: '0.65rem' }}>
-                  Deliver to {deliveryInfo.valid ? deliveryInfo.pincode : 'India'}
+                <Typography variant="caption" sx={{ color: '#CBD5E1', display: 'block', fontSize: '0.64rem' }}>
+                  Deliver to {deliveryInfo?.city ? `${deliveryInfo.city} ${deliveryInfo.pincode}` : 'India'}
                 </Typography>
-                <Typography variant="caption" sx={{ fontWeight: 600, color: '#FFFFFF', fontSize: '0.75rem' }}>
-                  {deliveryInfo.valid ? deliveryInfo.eta : 'Select Pincode'}
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#FFFFFF', fontSize: '0.74rem' }}>
+                  {deliveryInfo?.eta || 'Select Pincode'}
                 </Typography>
               </Box>
             </Button>
 
-            {/* Scoped Amazon/Flipkart Style Search Bar */}
+            {/* Scoped Amazon Search Bar + Live Autocomplete */}
             <Box
-              component="form"
-              onSubmit={handleSearch}
+              ref={searchWrapRef}
               sx={{
+                position: 'relative',
                 flexGrow: 1,
-                display: 'flex',
-                alignItems: 'center',
-                bgcolor: '#FFFFFF',
-                borderRadius: 2,
-                overflow: 'hidden',
-                maxWidth: { md: 580 },
-                minWidth: { xs: '100%', sm: 240 },
+                maxWidth: { md: 640 },
+                minWidth: { xs: '100%', sm: 260 },
                 order: { xs: 3, sm: 0 },
               }}
             >
-              <InputBase
-                placeholder="Search smartphones, headphones, fashion, home essentials..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+              <Box
+                component="form"
+                onSubmit={handleSearch}
                 sx={{
-                  flex: 1,
-                  px: 1.75,
-                  py: 0.7,
-                  fontSize: '0.9rem',
-                  color: '#1B1917',
+                  display: 'flex',
+                  alignItems: 'center',
+                  bgcolor: '#FFFFFF',
+                  borderRadius: 2,
+                  overflow: 'hidden',
+                  border: '2px solid transparent',
+                  '&:focus-within': { borderColor: '#C85A17' },
                 }}
-              />
-              <Button
-                type="submit"
-                variant="contained"
-                disableElevation
-                sx={{
-                  bgcolor: '#C85A17',
-                  color: '#FFFFFF',
-                  borderRadius: 0,
-                  px: 2.2,
-                  py: 1,
-                  minWidth: 'auto',
-                  '&:hover': { bgcolor: '#9E430E' },
-                }}
-                aria-label="Search products"
               >
-                <Search fontSize="small" />
-              </Button>
+                <Select
+                  size="small"
+                  value={searchCategory}
+                  onChange={(e) => setSearchCategory(e.target.value)}
+                  variant="standard"
+                  disableUnderline
+                  sx={{
+                    display: { xs: 'none', md: 'inline-flex' },
+                    bgcolor: '#F3EDE2',
+                    color: '#1B1917',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    px: 1.25,
+                    py: 0.85,
+                    borderRight: '1px solid #E6DFD3',
+                    maxWidth: 155,
+                  }}
+                >
+                  {STORE_CATEGORIES.map((c) => (
+                    <MenuItem key={c.id} value={c.id} sx={{ fontSize: '0.84rem' }}>
+                      {c.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+                <InputBase
+                  placeholder="Search U-GAUR for smartphones, laptops, fashion, home..."
+                  value={searchTerm}
+                  onFocus={() => setShowSuggestions(true)}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setShowSuggestions(true);
+                  }}
+                  sx={{
+                    flex: 1,
+                    px: 1.5,
+                    py: 0.65,
+                    fontSize: '0.9rem',
+                    color: '#1B1917',
+                  }}
+                />
+                <Button
+                  type="submit"
+                  variant="contained"
+                  disableElevation
+                  sx={{
+                    bgcolor: '#C85A17',
+                    color: '#FFFFFF',
+                    borderRadius: 0,
+                    px: 2.2,
+                    py: 1,
+                    minWidth: 'auto',
+                    '&:hover': { bgcolor: '#9E430E' },
+                  }}
+                  aria-label="Search products"
+                >
+                  <Search fontSize="small" />
+                </Button>
+              </Box>
+
+              {/* Autocomplete Suggestions Popover */}
+              {showSuggestions && suggestions.length > 0 && (
+                <Paper
+                  elevation={8}
+                  sx={{
+                    position: 'absolute',
+                    top: 'calc(100% + 4px)',
+                    left: 0,
+                    right: 0,
+                    zIndex: 1300,
+                    borderRadius: 2,
+                    border: '1px solid #E6DFD3',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {suggestions.map((hit) => (
+                    <Box
+                      key={hit._id}
+                      onClick={() => {
+                        setShowSuggestions(false);
+                        navigate(`/product/${hit._id}`);
+                      }}
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1.5,
+                        px: 1.5,
+                        py: 1,
+                        cursor: 'pointer',
+                        borderBottom: '1px solid #F3EDE2',
+                        '&:hover': { bgcolor: '#FAF7F2' },
+                      }}
+                    >
+                      <img
+                        src={hit.image}
+                        alt={hit.name}
+                        style={{ width: 38, height: 38, objectFit: 'contain', borderRadius: 4, background: '#FAF7F2' }}
+                      />
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography variant="body2" noWrap sx={{ fontWeight: 600, color: '#1B1917' }}>
+                          {hit.name}
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: '#57534E' }}>
+                          {hit.category} · ★ {hit.rating}
+                        </Typography>
+                      </Box>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: '#1B5E3A' }} className="tabular-nums">
+                        ₹{Number(hit.price).toLocaleString('en-IN')}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Paper>
+              )}
             </Box>
 
-            {/* Right Utility Controls */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, ml: 'auto' }}>
+            {/* Right Utility Controls: Orders, Wishlist, Cart, Account */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1 }, ml: 'auto' }}>
               <Button
                 size="small"
-                startIcon={<LocalOffer sx={{ fontSize: 16 }} />}
-                onClick={() => navigate('/offers')}
+                startIcon={<ReceiptLong sx={{ fontSize: 16 }} />}
+                onClick={() => setOrdersOpen(true)}
                 sx={{
                   display: { xs: 'none', md: 'inline-flex' },
                   color: '#E7E5E4',
@@ -206,72 +364,87 @@ export default function Navbar() {
                   fontWeight: 600,
                 }}
               >
-                Deals
-              </Button>
-              <Button
-                size="small"
-                startIcon={<Build sx={{ fontSize: 16 }} />}
-                onClick={() => navigate('/repair')}
-                sx={{
-                  display: { xs: 'none', md: 'inline-flex' },
-                  color: '#E7E5E4',
-                  textTransform: 'none',
-                  fontWeight: 600,
-                }}
-              >
-                Care &amp; Repair
+                Orders ({orders.length})
               </Button>
 
               <IconButton
                 color="inherit"
-                onClick={() => navigate('/cart')}
-                aria-label="Shopping Cart"
+                onClick={() => setWishlistOpen(true)}
+                aria-label="Wishlist"
                 sx={{ color: '#FFFFFF' }}
               >
                 <Badge
-                  badgeContent={getCartItemsCount ? getCartItemsCount() : 0}
-                  sx={{ '& .MuiBadge-badge': { bgcolor: '#C85A17', color: '#FFFFFF' } }}
+                  badgeContent={wishlist.length}
+                  sx={{ '& .MuiBadge-badge': { bgcolor: '#1B5E3A', color: '#FFFFFF' } }}
                 >
-                  <ShoppingCart fontSize="small" />
+                  <FavoriteBorder fontSize="small" />
                 </Badge>
               </IconButton>
 
+              <Button
+                onClick={() => navigate('/cart')}
+                aria-label="Shopping Cart"
+                sx={{
+                  color: '#FFFFFF',
+                  textTransform: 'none',
+                  borderRadius: 1.5,
+                  px: 1.25,
+                  '&:hover': { bgcolor: '#1D2530' },
+                }}
+                startIcon={
+                  <Badge
+                    badgeContent={cartCount}
+                    sx={{ '& .MuiBadge-badge': { bgcolor: '#C85A17', color: '#FFFFFF' } }}
+                  >
+                    <ShoppingCart fontSize="small" />
+                  </Badge>
+                }
+              >
+                <Box sx={{ display: { xs: 'none', xl: 'block' }, textAlign: 'left', ml: 0.5 }}>
+                  <Typography variant="caption" sx={{ display: 'block', fontSize: '0.65rem', color: '#CBD5E1', lineHeight: 1 }}>
+                    Cart
+                  </Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#FFFFFF', fontSize: '0.75rem' }} className="tabular-nums">
+                    ₹{cartTotal.toLocaleString('en-IN')}
+                  </Typography>
+                </Box>
+              </Button>
+
               {user ? (
                 <>
-                  <IconButton
-                    color="inherit"
+                  <Button
+                    size="small"
+                    startIcon={<Person fontSize="small" />}
                     onClick={(e) => setAnchorEl(e.currentTarget)}
-                    aria-label="Account menu"
+                    sx={{ color: '#FFFFFF', textTransform: 'none', fontWeight: 600 }}
                   >
-                    <Person fontSize="small" />
-                  </IconButton>
-                  <Menu
-                    anchorEl={anchorEl}
-                    open={Boolean(anchorEl)}
-                    onClose={() => setAnchorEl(null)}
-                  >
-                    <MenuItem disabled>{user.name || user.email}</MenuItem>
-                    <MenuItem
-                      onClick={() => {
-                        setAnchorEl(null);
-                        logout?.();
-                      }}
-                    >
-                      <Logout fontSize="small" sx={{ mr: 1 }} /> Sign out
+                    {user.name?.split(' ')[0] || 'Account'}
+                  </Button>
+                  <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)}>
+                    <MenuItem onClick={() => { setAnchorEl(null); setOrdersOpen(true); }}>
+                      <ReceiptLong fontSize="small" sx={{ mr: 1 }} /> My Orders ({orders.length})
+                    </MenuItem>
+                    <MenuItem onClick={() => { setAnchorEl(null); setWishlistOpen(true); }}>
+                      <Favorite fontSize="small" sx={{ mr: 1, color: '#C85A17' }} /> Wishlist ({wishlist.length})
+                    </MenuItem>
+                    <MenuItem onClick={() => { setAnchorEl(null); logout(); }}>
+                      <Logout fontSize="small" sx={{ mr: 1 }} /> Logout
                     </MenuItem>
                   </Menu>
                 </>
               ) : (
                 <Button
                   size="small"
+                  variant="outlined"
                   onClick={() => navigate('/login')}
                   sx={{
                     color: '#FFFFFF',
-                    border: '1px solid #3A3F47',
-                    borderRadius: 2,
+                    borderColor: '#3D4858',
                     textTransform: 'none',
-                    px: 1.5,
                     fontWeight: 600,
+                    borderRadius: 2,
+                    px: 1.5,
+                    '&:hover': { borderColor: '#FFFFFF', bgcolor: '#1D2530' },
                   }}
                 >
                   Sign In
@@ -282,79 +455,196 @@ export default function Navbar() {
         </Container>
       </AppBar>
 
-      {/* Secondary Category Strip */}
-      <Box sx={{ bgcolor: '#FFFFFF', borderBottom: '1px solid #E6DFD3' }}>
-        <Container maxWidth="xl">
-          <Box
+      {/* Secondary Flipkart/Amazon Quick Category Strip */}
+      <Box
+        sx={{
+          bgcolor: '#232F3E',
+          color: '#F1F5F9',
+          py: 0.55,
+        }}
+      >
+        <Container maxWidth="xl" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, overflowX: 'auto' }}>
+          <Button
+            size="small"
+            startIcon={<Storefront sx={{ fontSize: 15, color: '#E0793B' }} />}
+            onClick={() => navigate('/products')}
             sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1,
-              py: 1,
-              overflowX: 'auto',
+              color: '#FFFFFF',
+              textTransform: 'none',
+              fontWeight: 700,
+              fontSize: '0.78rem',
               whiteSpace: 'nowrap',
             }}
           >
+            All Categories
+          </Button>
+          {STORE_CATEGORIES.filter((c) => c.id !== 'All').map((cat) => (
             <Button
+              key={cat.id}
               size="small"
-              startIcon={<Storefront fontSize="small" />}
-              onClick={() => navigate('/products')}
-              sx={{ color: '#1B1917', fontWeight: 700, textTransform: 'none', fontSize: '0.8rem' }}
+              onClick={() => navigate(`/products?category=${encodeURIComponent(cat.id)}`)}
+              sx={{
+                color: '#E2E8F0',
+                textTransform: 'none',
+                fontWeight: 500,
+                fontSize: '0.78rem',
+                whiteSpace: 'nowrap',
+                '&:hover': { color: '#FFFFFF', bgcolor: 'rgba(255,255,255,0.08)' },
+              }}
             >
-              All Storefront
+              {cat.label}
             </Button>
-            {QUICK_CATEGORIES.slice(1).map((cat) => (
-              <Button
-                key={cat}
-                size="small"
-                onClick={() => navigate(`/products?category=${encodeURIComponent(cat)}`)}
-                sx={{
-                  color: '#57534E',
-                  fontWeight: 600,
-                  textTransform: 'none',
-                  fontSize: '0.8rem',
-                  '&:hover': { color: '#C85A17', bgcolor: '#FAF7F2' },
-                }}
-              >
-                {cat}
-              </Button>
-            ))}
-          </Box>
+          ))}
+          <Button
+            size="small"
+            startIcon={<LocalOffer sx={{ fontSize: 14, color: '#FDE047' }} />}
+            onClick={() => navigate('/offers')}
+            sx={{ color: '#FDE047', textTransform: 'none', fontWeight: 700, fontSize: '0.78rem', whiteSpace: 'nowrap' }}
+          >
+            Today's Deals
+          </Button>
+          <Button
+            size="small"
+            startIcon={<Build sx={{ fontSize: 14 }} />}
+            onClick={() => navigate('/repair')}
+            sx={{ color: '#CBD5E1', textTransform: 'none', fontWeight: 500, fontSize: '0.78rem', whiteSpace: 'nowrap', ml: 'auto' }}
+          >
+            Care &amp; Repair
+          </Button>
         </Container>
       </Box>
 
-      {/* Pincode Serviceability Dialog */}
+      {/* Pincode Serviceability Modal (Live India Postal API) */}
       <Dialog open={pincodeDialog} onClose={() => setPincodeDialog(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>Check Delivery Speed &amp; COD</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 700 }}>Choose Delivery Location</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" sx={{ color: '#57534E', mb: 2 }}>
-            Enter your 6-digit Indian pincode to check express warehouse eligibility.
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Verify real-time delivery SLA, post office hub, and Cash on Delivery eligibility via India Postal Pincode API.
           </Typography>
           <TextField
             fullWidth
-            label="Pincode"
+            size="small"
+            label="6-digit Indian Pincode"
             value={pincodeInput}
             onChange={(e) => setPincodeInput(e.target.value)}
             inputProps={{ maxLength: 6 }}
-            size="small"
+            placeholder="e.g. 560001 or 244001"
           />
-          {!deliveryInfo.valid && (
-            <Alert severity="warning" sx={{ mt: 1.5 }}>
-              {deliveryInfo.message}
+          {pincodeFeedback && !pincodeFeedback.valid && (
+            <Alert severity="warning" sx={{ mt: 1.5 }}>{pincodeFeedback.message}</Alert>
+          )}
+          {deliveryInfo?.valid && (
+            <Alert severity="success" sx={{ mt: 1.5 }}>
+              <strong>{deliveryInfo.hub || deliveryInfo.city}</strong> ({deliveryInfo.pincode}): {deliveryInfo.eta} · COD &amp; Free Shipping ₹499+
             </Alert>
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setPincodeDialog(false)}>Cancel</Button>
+          <Button onClick={() => setPincodeDialog(false)} sx={{ textTransform: 'none' }}>Close</Button>
           <Button
             variant="contained"
+            disabled={checkingPin}
             onClick={handleApplyPincode}
-            sx={{ bgcolor: '#C85A17', '&:hover': { bgcolor: '#9E430E' } }}
+            sx={{ bgcolor: '#C85A17', textTransform: 'none', '&:hover': { bgcolor: '#9E430E' } }}
           >
-            Update Pincode
+            {checkingPin ? 'Checking...' : 'Apply Pincode'}
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Wishlist Drawer */}
+      <Drawer anchor="right" open={wishlistOpen} onClose={() => setWishlistOpen(false)}>
+        <Box sx={{ width: { xs: 320, sm: 380 }, p: 2.5 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Typography variant="h6" sx={{ fontWeight: 800 }}>Your Wishlist ({wishlist.length})</Typography>
+            <IconButton onClick={() => setWishlistOpen(false)}><Close /></IconButton>
+          </Box>
+          <Divider sx={{ mb: 2 }} />
+          {wishlist.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              Save products using the heart icon to compare or purchase later.
+            </Typography>
+          ) : (
+            <List disablePadding>
+              {wishlist.map((item) => (
+                <ListItem
+                  key={item._id}
+                  sx={{ px: 0, py: 1.25, borderBottom: '1px solid #F0EAE0', alignItems: 'flex-start' }}
+                >
+                  <ListItemAvatar>
+                    <Avatar variant="rounded" src={item.image} sx={{ width: 52, height: 52, bgcolor: '#FAF7F2' }} />
+                  </ListItemAvatar>
+                  <ListItemText
+                    primary={
+                      <Typography
+                        variant="body2"
+                        sx={{ fontWeight: 700, cursor: 'pointer' }}
+                        onClick={() => {
+                          setWishlistOpen(false);
+                          navigate(`/product/${item._id}`);
+                        }}
+                      >
+                        {item.name}
+                      </Typography>
+                    }
+                    secondary={
+                      <Box sx={{ mt: 0.5 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 800, color: '#1B5E3A' }}>
+                          ₹{Number(item.price).toLocaleString('en-IN')}
+                        </Typography>
+                        <Box sx={{ display: 'flex', gap: 1, mt: 0.75 }}>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => addToCart(item, 1)}
+                            sx={{ bgcolor: '#C85A17', textTransform: 'none', fontSize: '0.72rem', py: 0.3 }}
+                          >
+                            Move to Cart
+                          </Button>
+                          <IconButton size="small" onClick={() => toggleWishlist(item)}>
+                            <DeleteOutline fontSize="small" />
+                          </IconButton>
+                        </Box>
+                      </Box>
+                    }
+                  />
+                </ListItem>
+              ))}
+            </List>
+          )}
+        </Box>
+      </Drawer>
+
+      {/* Orders Drawer */}
+      <Drawer anchor="right" open={ordersOpen} onClose={() => setOrdersOpen(false)}>
+        <Box sx={{ width: { xs: 330, sm: 400 }, p: 2.5 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Typography variant="h6" sx={{ fontWeight: 800 }}>Your Orders ({orders.length})</Typography>
+            <IconButton onClick={() => setOrdersOpen(false)}><Close /></IconButton>
+          </Box>
+          <Divider sx={{ mb: 2 }} />
+          {orders.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              No orders placed yet. Complete checkout on any product to view live order tracking here.
+            </Typography>
+          ) : (
+            orders.map((ord) => (
+              <Paper key={ord.orderId} elevation={0} sx={{ p: 2, mb: 1.5, border: '1px solid #E6DFD3', borderRadius: 2 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>{ord.orderId}</Typography>
+                  <Chip label={ord.status} size="small" sx={{ bgcolor: '#EAF4EE', color: '#1B5E3A', fontWeight: 700, fontSize: '0.68rem' }} />
+                </Box>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
+                  {new Date(ord.createdAt).toLocaleString()} · {ord.paymentMethod?.toUpperCase()}
+                </Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                  Total Paid: ₹{Number(ord.total || 0).toLocaleString('en-IN')} ({ord.items?.length || 0} items)
+                </Typography>
+              </Paper>
+            ))
+          )}
+        </Box>
+      </Drawer>
     </Box>
   );
 }

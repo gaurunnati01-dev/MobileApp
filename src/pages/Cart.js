@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Container,
   Grid,
@@ -8,513 +8,343 @@ import {
   CardContent,
   Button,
   IconButton,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Chip,
   Divider,
-  Badge,
+  TextField,
+  Alert,
+  Paper,
+  LinearProgress,
 } from '@mui/material';
 import {
   Add,
   Remove,
   Delete,
   ShoppingCartCheckout,
-  ShoppingBag,
-  LocalShipping,
-  Security,
   ArrowBack,
   RemoveShoppingCart,
-  Discount,
-  Payment,
-  CreditCard,
-  PhoneAndroid,
-  LocalAtm,
+  LocalOffer,
+  BookmarkBorder,
+  VerifiedUser,
 } from '@mui/icons-material';
-import { motion } from 'framer-motion';
 import { useCart } from '../context/CartContext';
 import { useNavigate } from 'react-router-dom';
 
-const Cart = () => {
-  const { cartItems, updateQuantity, removeFromCart, getCartTotal, clearCart, getCartItemsCount } = useCart();
+const PROMO_CODES = {
+  UGAUR10: { rate: 0.1, max: 2000, label: '10% Instant Discount (up to ₹2,000)' },
+  FESTIVE15: { rate: 0.15, max: 3000, label: '15% Festive Offer (up to ₹3,000)' },
+  FIRST50: { flat: 250, label: 'Flat ₹250 Welcome Savings' },
+};
+
+export default function Cart() {
+  const {
+    cartItems,
+    savedForLater,
+    updateQuantity,
+    removeFromCart,
+    moveToSavedForLater,
+    moveToCartFromSaved,
+    removeFromSaved,
+    getCartTotal,
+    clearCart,
+    getCartItemsCount,
+    getSavings,
+  } = useCart();
   const navigate = useNavigate();
 
-  const handleQuantityChange = (productId, newQuantity) => {
-    if (newQuantity < 1) return;
-    updateQuantity(productId, newQuantity);
-  };
-
-  const handleCheckout = () => {
-    navigate('/checkout');
-  };
-
-  const handleContinueShopping = () => {
-    navigate('/products');
-  };
-
-  const handleQuickCheckout = (paymentMethod) => {
-    navigate('/checkout', { state: { selectedPayment: paymentMethod } });
-  };
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState(null);
+  const [promoError, setPromoError] = useState('');
 
   const subtotal = getCartTotal();
-  const shipping = subtotal > 999 ? 0 : 50;
-  const tax = subtotal * 0.18;
-  const total = subtotal + shipping + tax;
-  const totalItems = getCartItemsCount(); // Fixed: using getCartItemsCount instead of getTotalItems
+  const mrpSavings = getSavings();
+  const shipping = subtotal >= 499 || subtotal === 0 ? 0 : 49;
 
-  const totalSavings = cartItems.reduce((sum, item) => {
-    const savings = (item.originalPrice - item.price) * item.quantity;
-    return sum + savings;
-  }, 0);
+  let couponDiscount = 0;
+  if (appliedPromo) {
+    if (appliedPromo.flat) couponDiscount = Math.min(appliedPromo.flat, subtotal);
+    if (appliedPromo.rate) couponDiscount = Math.min(appliedPromo.max, Math.round(subtotal * appliedPromo.rate));
+  }
 
-  if (cartItems.length === 0) {
+  const payableTotal = Math.max(0, subtotal - couponDiscount + shipping);
+  const totalItems = getCartItemsCount();
+
+  const handleApplyPromo = (e) => {
+    e.preventDefault();
+    const code = promoInput.trim().toUpperCase();
+    if (!code) return;
+    if (PROMO_CODES[code]) {
+      setAppliedPromo({ code, ...PROMO_CODES[code] });
+      setPromoError('');
+    } else {
+      setPromoError('Invalid coupon. Try UGAUR10, FESTIVE15, or FIRST50.');
+    }
+  };
+
+  if (cartItems.length === 0 && savedForLater.length === 0) {
     return (
-      <Container maxWidth="lg" sx={{ py: 8, textAlign: 'center' }}>
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <Box sx={{ maxWidth: 400, mx: 'auto' }}>
-            <RemoveShoppingCart 
-              sx={{ 
-                fontSize: 80, 
-                color: 'text.secondary', 
-                mb: 2 
-              }} 
-            />
-            <Typography variant="h4" gutterBottom fontWeight="bold">
-              Your Cart is Empty
-            </Typography>
-            <Typography variant="body1" color="text.secondary" gutterBottom sx={{ mb: 4 }}>
-              Looks like you haven't added any items to your cart yet.
-            </Typography>
-            <Button
-              variant="contained"
-              size="large"
-              startIcon={<ArrowBack />}
-              onClick={handleContinueShopping}
-              sx={{
-                bgcolor: '#ff6b35',
-                '&:hover': { bgcolor: '#e55a2b' },
-                px: 4,
-                py: 1.5,
-                fontSize: '1.1rem',
-                borderRadius: 2,
-              }}
-            >
-              Continue Shopping
-            </Button>
-          </Box>
-        </motion.div>
-      </Container>
+      <Box sx={{ bgcolor: '#FAF7F2', minHeight: '75vh', py: 10, textAlign: 'center' }}>
+        <Container maxWidth="sm">
+          <RemoveShoppingCart sx={{ fontSize: 72, color: '#A8A29E', mb: 2 }} />
+          <Typography variant="h4" sx={{ fontWeight: 800, mb: 1 }}>
+            Your U-GAUR Cart is Empty
+          </Typography>
+          <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+            Explore live deals across smartphones, fashion, home essentials, and accessories.
+          </Typography>
+          <Button
+            variant="contained"
+            size="large"
+            startIcon={<ArrowBack />}
+            onClick={() => navigate('/products')}
+            sx={{ bgcolor: '#C85A17', textTransform: 'none', fontWeight: 700, px: 4 }}
+          >
+            Continue Shopping
+          </Button>
+        </Container>
+      </Box>
     );
   }
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 4 }}>
-        <Badge badgeContent={totalItems} color="primary" showZero>
-          <ShoppingBag sx={{ fontSize: 40, color: '#ff6b35' }} />
-        </Badge>
-        <Typography variant="h3" component="h1" fontWeight="bold" color="#212121">
-          Shopping Cart ({totalItems} {totalItems === 1 ? 'item' : 'items'})
-        </Typography>
-      </Box>
+    <Box sx={{ bgcolor: '#FAF7F2', minHeight: '85vh', py: 4 }}>
+      <Container maxWidth="xl">
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 1 }}>
+          <Typography variant="h4" sx={{ fontWeight: 800, color: '#1B1917' }}>
+            Shopping Cart ({totalItems} items)
+          </Typography>
+          {cartItems.length > 0 && (
+            <Button size="small" color="error" onClick={clearCart} sx={{ textTransform: 'none', fontWeight: 700 }}>
+              Empty Cart
+            </Button>
+          )}
+        </Box>
 
-      <Grid container spacing={4}>
-        {/* Cart Items */}
-        <Grid item xs={12} lg={8}>
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5 }}
-          >
-            <Card sx={{ borderRadius: 3, boxShadow: 3, overflow: 'hidden' }}>
-              <CardContent sx={{ p: 0 }}>
-                <TableContainer>
-                  <Table>
-                    <TableHead sx={{ bgcolor: 'primary.main' }}>
-                      <TableRow>
-                        <TableCell sx={{ fontWeight: 'bold', fontSize: '1rem', color: 'white' }}>
-                          Product
-                        </TableCell>
-                        <TableCell sx={{ fontWeight: 'bold', fontSize: '1rem', color: 'white' }}>
-                          Price
-                        </TableCell>
-                        <TableCell sx={{ fontWeight: 'bold', fontSize: '1rem', color: 'white' }}>
-                          Quantity
-                        </TableCell>
-                        <TableCell sx={{ fontWeight: 'bold', fontSize: '1rem', color: 'white' }}>
-                          Total
-                        </TableCell>
-                        <TableCell sx={{ fontWeight: 'bold', fontSize: '1rem', color: 'white' }}>
-                          Action
-                        </TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {cartItems.map((item, index) => (
-                        <motion.tr
-                          key={item._id}
-                          initial={{ opacity: 0, y: 20 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: index * 0.1 }}
-                        >
-                          <TableRow sx={{ 
-                            '&:hover': { bgcolor: 'action.hover' },
-                            transition: 'background-color 0.2s'
-                          }}>
-                            <TableCell>
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                                <img
-                                  src={item.images?.[0] || 'https://via.placeholder.com/80x80/e0e0e0/666666?text=No+Image'}
-                                  alt={item.name}
-                                  style={{ 
-                                    width: 80, 
-                                    height: 80, 
-                                    objectFit: 'contain',
-                                    borderRadius: 12,
-                                    border: '1px solid #e0e0e0'
-                                  }}
-                                  onError={(e) => {
-                                    e.target.src = 'https://via.placeholder.com/80x80/e0e0e0/666666?text=No+Image';
-                                  }}
-                                />
-                                <Box>
-                                  <Typography variant="h6" fontWeight="bold" sx={{ mb: 0.5 }}>
-                                    {item.name}
-                                  </Typography>
-                                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                                    {item.brand}
-                                  </Typography>
-                                  {item.discount > 0 && (
-                                    <Chip
-                                      icon={<Discount sx={{ fontSize: 16 }} />}
-                                      label={`Save ${item.discount}%`}
-                                      color="success"
-                                      size="small"
-                                      sx={{ fontWeight: 'bold' }}
-                                    />
-                                  )}
-                                </Box>
-                              </Box>
-                            </TableCell>
-                            <TableCell>
-                              <Box>
-                                <Typography variant="h6" color="primary.main" fontWeight="bold">
-                                  ₹{item.price.toLocaleString()}
-                                </Typography>
-                                {item.originalPrice > item.price && (
-                                  <Typography 
-                                    variant="body2" 
-                                    color="text.secondary" 
-                                    sx={{ textDecoration: 'line-through' }}
-                                  >
-                                    ₹{item.originalPrice.toLocaleString()}
-                                  </Typography>
-                                )}
-                              </Box>
-                            </TableCell>
-                            <TableCell>
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                <IconButton
-                                  size="small"
-                                  onClick={() => handleQuantityChange(item._id, item.quantity - 1)}
-                                  disabled={item.quantity <= 1}
-                                  sx={{ 
-                                    border: '1px solid',
-                                    borderColor: 'divider',
-                                    '&:hover': { bgcolor: 'action.hover' },
-                                    '&:disabled': { opacity: 0.5 }
-                                  }}
-                                >
-                                  <Remove fontSize="small" />
-                                </IconButton>
-                                <Typography 
-                                  sx={{ 
-                                    minWidth: 40, 
-                                    textAlign: 'center',
-                                    fontWeight: 'bold',
-                                    fontSize: '1.1rem'
-                                  }}
-                                >
-                                  {item.quantity}
-                                </Typography>
-                                <IconButton
-                                  size="small"
-                                  onClick={() => handleQuantityChange(item._id, item.quantity + 1)}
-                                  sx={{ 
-                                    border: '1px solid',
-                                    borderColor: 'divider',
-                                    '&:hover': { bgcolor: 'action.hover' }
-                                  }}
-                                >
-                                  <Add fontSize="small" />
-                                </IconButton>
-                              </Box>
-                            </TableCell>
-                            <TableCell>
-                              <Typography variant="h6" color="primary.main" fontWeight="bold">
-                                ₹{(item.price * item.quantity).toLocaleString()}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary">
-                                ₹{item.price.toLocaleString()} each
-                              </Typography>
-                            </TableCell>
-                            <TableCell>
-                              <IconButton
-                                color="error"
-                                onClick={() => removeFromCart(item._id)}
-                                sx={{ 
-                                  '&:hover': { 
-                                    bgcolor: 'error.main',
-                                    color: 'white'
-                                  },
-                                  transition: 'all 0.2s'
-                                }}
-                              >
-                                <Delete />
-                              </IconButton>
-                            </TableCell>
-                          </TableRow>
-                        </motion.tr>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              </CardContent>
-            </Card>
-
-            {/* Action Buttons */}
-            <Box sx={{ mt: 3, display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
-              <Button
-                variant="outlined"
-                startIcon={<ArrowBack />}
-                onClick={handleContinueShopping}
-                sx={{ 
-                  borderRadius: 2,
-                  px: 4,
-                  py: 1.5,
-                  flex: 1,
-                  minWidth: 200
-                }}
-              >
-                Continue Shopping
-              </Button>
-              <Button
-                variant="outlined"
-                color="error"
-                startIcon={<Delete />}
-                onClick={clearCart}
-                sx={{ 
-                  borderRadius: 2,
-                  px: 4,
-                  py: 1.5,
-                  flex: 1,
-                  minWidth: 200
-                }}
-              >
-                Clear Entire Cart
-              </Button>
-            </Box>
-          </motion.div>
-        </Grid>
-
-        {/* Order Summary & Quick Actions */}
-        <Grid item xs={12} lg={4}>
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5, delay: 0.2 }}
-          >
-            {/* Order Summary */}
-            <Card sx={{ borderRadius: 3, boxShadow: 3, mb: 3 }}>
-              <CardContent sx={{ p: 3 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                  <Payment sx={{ color: '#ff6b35' }} />
-                  <Typography variant="h5" fontWeight="bold" color="#212121">
-                    Order Summary
-                  </Typography>
-                </Box>
-                
-                <Box sx={{ mb: 2 }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1.5 }}>
-                    <Typography variant="body1">Subtotal ({totalItems} items):</Typography>
-                    <Typography variant="body1" fontWeight="bold">
-                      ₹{subtotal.toLocaleString()}
-                    </Typography>
-                  </Box>
-                  
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1.5 }}>
-                    <Typography variant="body1">Shipping:</Typography>
-                    <Typography 
-                      variant="body1" 
-                      fontWeight="bold"
-                      color={shipping === 0 ? 'success.main' : 'text.primary'}
-                    >
-                      {shipping === 0 ? 'FREE' : `₹${shipping}`}
-                    </Typography>
-                  </Box>
-                  
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1.5 }}>
-                    <Typography variant="body1">Tax (18%):</Typography>
-                    <Typography variant="body1" fontWeight="bold">
-                      ₹{tax.toFixed(2)}
-                    </Typography>
-                  </Box>
-                  
-                  <Divider sx={{ my: 2 }} />
-                  
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Typography variant="h6" fontWeight="bold">Total Amount:</Typography>
-                    <Typography variant="h6" color="primary.main" fontWeight="bold">
-                      ₹{total.toFixed(2)}
-                    </Typography>
-                  </Box>
-
-                  {subtotal < 999 && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}>
-                      <LocalShipping sx={{ fontSize: 16, color: 'primary.main' }} />
-                      <Typography variant="caption" color="primary.main">
-                        Add ₹{(999 - subtotal).toLocaleString()} more for FREE shipping!
-                      </Typography>
-                    </Box>
-                  )}
-                </Box>
-
-                {/* Main Checkout Button */}
-                <Button
-                  fullWidth
-                  variant="contained"
-                  size="large"
-                  startIcon={<ShoppingCartCheckout />}
-                  onClick={handleCheckout}
-                  sx={{
-                    borderRadius: 2,
-                    py: 1.5,
-                    fontSize: '1.1rem',
-                    fontWeight: 'bold',
-                    bgcolor: '#ff6b35',
-                    '&:hover': { bgcolor: '#e55a2b' },
-                    mb: 2
-                  }}
-                >
-                  Proceed to Checkout
-                </Button>
-
-                {/* Quick Payment Options */}
-                <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 2, textAlign: 'center' }}>
-                  Or checkout quickly with:
+        <Grid container spacing={3}>
+          {/* Left Cart Items + Saved For Later */}
+          <Grid item xs={12} lg={8}>
+            {subtotal > 0 && subtotal < 499 && (
+              <Paper elevation={0} sx={{ p: 2, mb: 2.5, border: '1px solid #E6DFD3', borderRadius: 2.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700, mb: 1 }}>
+                  Add ₹{(499 - subtotal).toLocaleString('en-IN')} more for FREE Hub Delivery!
                 </Typography>
+                <LinearProgress
+                  variant="determinate"
+                  value={Math.min(100, (subtotal / 499) * 100)}
+                  sx={{ height: 8, borderRadius: 4, bgcolor: '#F3EDE2', '& .MuiLinearProgress-bar': { bgcolor: '#1B5E3A' } }}
+                />
+              </Paper>
+            )}
 
-                <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
-                  <Button
-                    variant="outlined"
-                    size="small"
-                    startIcon={<PhoneAndroid />}
-                    onClick={() => handleQuickCheckout('upi')}
-                    sx={{ 
-                      flex: 1, 
-                      minWidth: 100,
+            {cartItems.map((item) => (
+              <Card
+                key={item._id}
+                elevation={0}
+                sx={{ mb: 2, border: '1px solid #E6DFD3', borderRadius: 2.5, bgcolor: '#FFFFFF' }}
+              >
+                <CardContent sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2.5, alignItems: { sm: 'center' } }}>
+                  <Box
+                    onClick={() => navigate(`/product/${item._id}`)}
+                    sx={{
+                      width: 110,
+                      height: 110,
+                      bgcolor: '#FAF7F2',
                       borderRadius: 2,
+                      p: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      flexShrink: 0,
                     }}
                   >
-                    UPI
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    size="small"
-                    startIcon={<Payment />}
-                    onClick={() => handleQuickCheckout('paytm')}
-                    sx={{ 
-                      flex: 1, 
-                      minWidth: 100,
-                      borderRadius: 2,
-                    }}
-                  >
-                    Wallet
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    size="small"
-                    startIcon={<LocalAtm />}
-                    onClick={() => handleQuickCheckout('cod')}
-                    sx={{ 
-                      flex: 1, 
-                      minWidth: 100,
-                      borderRadius: 2,
-                    }}
-                  >
-                    COD
-                  </Button>
-                </Box>
-
-                {/* Security Info */}
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mt: 2 }}>
-                  <Security sx={{ fontSize: 16, color: 'success.main' }} />
-                  <Typography variant="caption" color="text.secondary">
-                    100% Secure checkout
-                  </Typography>
-                </Box>
-              </CardContent>
-            </Card>
-
-            {/* Savings Summary */}
-            {totalSavings > 0 && (
-              <Card sx={{ borderRadius: 3, boxShadow: 3, bgcolor: 'success.light' }}>
-                <CardContent sx={{ p: 2 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <Discount sx={{ color: 'success.main' }} />
-                    <Typography variant="subtitle1" fontWeight="bold" color="success.dark">
-                      Total Savings
-                    </Typography>
+                    <img src={item.image} alt={item.name} style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} />
                   </Box>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Typography variant="body2" color="success.dark">
-                      You're saving:
+
+                  <Box sx={{ flex: 1 }}>
+                    <Typography variant="caption" sx={{ color: '#57534E', fontWeight: 600 }}>
+                      {item.brand || 'U-GAUR Assured'}
                     </Typography>
-                    <Typography variant="h6" fontWeight="bold" color="success.dark">
-                      ₹{totalSavings.toLocaleString()}
+                    <Typography
+                      variant="h6"
+                      onClick={() => navigate(`/product/${item._id}`)}
+                      sx={{ fontWeight: 700, cursor: 'pointer', '&:hover': { color: '#C85A17' } }}
+                    >
+                      {item.name}
                     </Typography>
+                    <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 700, display: 'block', mb: 1 }}>
+                      In Stock · Eligible for Free Delivery
+                    </Typography>
+
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, mt: 1 }}>
+                      <Box sx={{ display: 'inline-flex', alignItems: 'center', border: '1px solid #D6CEC1', borderRadius: 1.5 }}>
+                        <IconButton size="small" onClick={() => updateQuantity(item._id, item.quantity - 1)}>
+                          <Remove fontSize="small" />
+                        </IconButton>
+                        <Typography sx={{ px: 1.5, fontWeight: 700 }} className="tabular-nums">
+                          {item.quantity}
+                        </Typography>
+                        <IconButton size="small" onClick={() => updateQuantity(item._id, item.quantity + 1)}>
+                          <Add fontSize="small" />
+                        </IconButton>
+                      </Box>
+
+                      <Button
+                        size="small"
+                        startIcon={<BookmarkBorder fontSize="small" />}
+                        onClick={() => moveToSavedForLater(item)}
+                        sx={{ textTransform: 'none', color: '#57534E', fontWeight: 600 }}
+                      >
+                        Save for later
+                      </Button>
+
+                      <Button
+                        size="small"
+                        color="error"
+                        startIcon={<Delete fontSize="small" />}
+                        onClick={() => removeFromCart(item._id)}
+                        sx={{ textTransform: 'none', fontWeight: 600 }}
+                      >
+                        Remove
+                      </Button>
+                    </Box>
+                  </Box>
+
+                  <Box sx={{ textAlign: { xs: 'left', sm: 'right' } }} className="tabular-nums">
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: '#1B1917' }}>
+                      ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                    </Typography>
+                    {item.mrp > item.price && (
+                      <Typography variant="caption" sx={{ color: '#78716C', textDecoration: 'line-through' }}>
+                        ₹{(item.mrp * item.quantity).toLocaleString('en-IN')}
+                      </Typography>
+                    )}
                   </Box>
                 </CardContent>
               </Card>
+            ))}
+
+            {/* Save For Later List */}
+            {savedForLater.length > 0 && (
+              <Paper elevation={0} sx={{ p: 2.5, mt: 3, border: '1px solid #E6DFD3', borderRadius: 2.5 }}>
+                <Typography variant="h6" sx={{ fontWeight: 800, mb: 2 }}>
+                  Saved for Later ({savedForLater.length})
+                </Typography>
+                {savedForLater.map((item) => (
+                  <Box key={item._id} sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1.25, borderTop: '1px solid #F0EAE0' }}>
+                    <img src={item.image} alt={item.name} style={{ width: 52, height: 52, objectFit: 'contain' }} />
+                    <Box sx={{ flex: 1 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{item.name}</Typography>
+                      <Typography variant="caption" sx={{ fontWeight: 800, color: '#1B5E3A' }}>
+                        ₹{Number(item.price).toLocaleString('en-IN')}
+                      </Typography>
+                    </Box>
+                    <Button size="small" variant="outlined" onClick={() => moveToCartFromSaved(item)} sx={{ textTransform: 'none', fontWeight: 700 }}>
+                      Move to Cart
+                    </Button>
+                    <IconButton size="small" onClick={() => removeFromSaved(item._id)}>
+                      <Delete fontSize="small" />
+                    </IconButton>
+                  </Box>
+                ))}
+              </Paper>
             )}
+          </Grid>
 
-            {/* Trust Badges */}
-            <Card sx={{ borderRadius: 3, boxShadow: 3, mt: 2, bgcolor: 'background.default' }}>
-              <CardContent sx={{ p: 2 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center' }}>
-                  <Box sx={{ textAlign: 'center' }}>
-                    <LocalShipping sx={{ fontSize: 20, color: 'primary.main', mb: 0.5 }} />
-                    <Typography variant="caption" display="block">
-                      Free Shipping
-                    </Typography>
-                  </Box>
-                  <Box sx={{ textAlign: 'center' }}>
-                    <Security sx={{ fontSize: 20, color: 'success.main', mb: 0.5 }} />
-                    <Typography variant="caption" display="block">
-                      Secure Pay
-                    </Typography>
-                  </Box>
-                  <Box sx={{ textAlign: 'center' }}>
-                    <CreditCard sx={{ fontSize: 20, color: 'info.main', mb: 0.5 }} />
-                    <Typography variant="caption" display="block">
-                      Easy Returns
-                    </Typography>
-                  </Box>
+          {/* Right Summary + Promo Code */}
+          <Grid item xs={12} lg={4}>
+            <Paper
+              elevation={0}
+              sx={{ p: 3, border: '1px solid #E6DFD3', borderRadius: 3, bgcolor: '#FFFFFF', position: 'sticky', top: 112 }}
+            >
+              <Typography variant="h6" sx={{ fontWeight: 800, mb: 2 }}>
+                Price Details
+              </Typography>
+
+              <Box component="form" onSubmit={handleApplyPromo} sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
+                <TextField
+                  size="small"
+                  fullWidth
+                  placeholder="Promo code (e.g. UGAUR10)"
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value)}
+                />
+                <Button type="submit" variant="outlined" sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#C85A17', color: '#C85A17' }}>
+                  Apply
+                </Button>
+              </Box>
+              {promoError && <Alert severity="warning" sx={{ mb: 1.5, py: 0.25 }}>{promoError}</Alert>}
+              {appliedPromo && (
+                <Alert
+                  severity="success"
+                  onClose={() => setAppliedPromo(null)}
+                  icon={<LocalOffer fontSize="small" />}
+                  sx={{ mb: 1.5, py: 0.25 }}
+                >
+                  <strong>{appliedPromo.code}:</strong> {appliedPromo.label}
+                </Alert>
+              )}
+
+              <Divider sx={{ my: 2 }} />
+
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }} className="tabular-nums">
+                <Typography variant="body2">Subtotal ({totalItems} items)</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>₹{subtotal.toLocaleString('en-IN')}</Typography>
+              </Box>
+              {couponDiscount > 0 && (
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, color: '#1B5E3A' }} className="tabular-nums">
+                  <Typography variant="body2">Coupon Discount ({appliedPromo.code})</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>−₹{couponDiscount.toLocaleString('en-IN')}</Typography>
                 </Box>
-              </CardContent>
-            </Card>
-          </motion.div>
-        </Grid>
-      </Grid>
-    </Container>
-  );
-};
+              )}
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1.5 }} className="tabular-nums">
+                <Typography variant="body2">Delivery Charges</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700, color: shipping === 0 ? '#1B5E3A' : 'inherit' }}>
+                  {shipping === 0 ? 'FREE' : `₹${shipping}`}
+                </Typography>
+              </Box>
 
-export default Cart;
+              <Divider sx={{ my: 1.5 }} />
+
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }} className="tabular-nums">
+                <Typography variant="h6" sx={{ fontWeight: 800 }}>Total Payable</Typography>
+                <Typography variant="h6" sx={{ fontWeight: 800, color: '#C85A17' }}>
+                  ₹{payableTotal.toLocaleString('en-IN')}
+                </Typography>
+              </Box>
+
+              {(mrpSavings + couponDiscount) > 0 && (
+                <Alert severity="success" sx={{ mb: 2, py: 0.4 }}>
+                  You save ₹{(mrpSavings + couponDiscount).toLocaleString('en-IN')} on this order!
+                </Alert>
+              )}
+
+              <Button
+                fullWidth
+                size="large"
+                variant="contained"
+                disabled={cartItems.length === 0}
+                startIcon={<ShoppingCartCheckout />}
+                onClick={() => navigate('/checkout', { state: { couponDiscount, appliedPromoCode: appliedPromo?.code } })}
+                sx={{
+                  bgcolor: '#C85A17',
+                  fontWeight: 700,
+                  textTransform: 'none',
+                  py: 1.4,
+                  '&:hover': { bgcolor: '#9E430E' },
+                }}
+              >
+                Proceed to Checkout
+              </Button>
+
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75, mt: 2, color: '#57534E' }}>
+                <VerifiedUser sx={{ fontSize: 16, color: '#1B5E3A' }} />
+                <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                  Safe and Secure Payments · 100% Authentic
+                </Typography>
+              </Box>
+            </Paper>
+          </Grid>
+        </Grid>
+      </Container>
+    </Box>
+  );
+}
