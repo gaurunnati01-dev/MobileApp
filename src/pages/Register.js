@@ -140,11 +140,11 @@ const Register = () => {
         transition={{ duration: 0.5 }}
       >
         <Paper elevation={3} sx={{ p: 4 }}>
-          <Typography variant="h4" component="h1" gutterBottom textAlign="center" sx={{ fontWeight: 'bold', color: '#ff6b35' }}>
+          <Typography variant="h4" component="h1" gutterBottom textAlign="center" sx={{ fontWeight: 'bold', color: '#C85A17' }}>
             Create Account
           </Typography>
           <Typography variant="body1" color="text.secondary" textAlign="center" sx={{ mb: 3 }}>
-            Join Chaudhary Mobile Centre today
+            Join U-GAUR today
           </Typography>
 
           {alert.open && (

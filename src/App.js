@@ -5,11 +5,9 @@ import CssBaseline from '@mui/material/CssBaseline';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 
-// Components
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 
-// Pages
 import Home from './pages/Home';
 import Products from './pages/Products';
 import ProductDetail from './pages/ProductDetail';
@@ -20,39 +18,52 @@ import Offers from './pages/offers';
 import Login from './pages/Login';
 import Register from './pages/Register';
 
-const darkTheme = createTheme({
+const ugaurTheme = createTheme({
   palette: {
-    mode: 'dark',
+    mode: 'light',
     primary: {
-      main: '#00bcd4',
-      light: '#33c9dc',
-      dark: '#008394',
+      main: '#C85A17',
+      light: '#E0793B',
+      dark: '#9E430E',
     },
     secondary: {
-      main: '#ff4081',
-      light: '#ff79b0',
-      dark: '#c60055',
+      main: '#1B5E3A',
+      light: '#2D8254',
+      dark: '#124228',
     },
     background: {
-      default: '#121212',
-      paper: '#1e1e1e',
+      default: '#FAF7F2',
+      paper: '#FFFFFF',
+    },
+    text: {
+      primary: '#1B1917',
+      secondary: '#57534E',
     },
   },
   typography: {
-    fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
+    fontFamily: '"SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter", sans-serif',
+    h1: { letterSpacing: '-0.025em', fontWeight: 800 },
+    h2: { letterSpacing: '-0.025em', fontWeight: 700 },
+    h3: { letterSpacing: '-0.02em', fontWeight: 700 },
+    h4: { letterSpacing: '-0.02em', fontWeight: 700 },
+    h5: { letterSpacing: '-0.015em', fontWeight: 700 },
+    h6: { letterSpacing: '-0.01em', fontWeight: 600 },
+  },
+  shape: {
+    borderRadius: 10,
   },
 });
 
 function App() {
   return (
-    <ThemeProvider theme={darkTheme}>
+    <ThemeProvider theme={ugaurTheme}>
       <CssBaseline />
       <AuthProvider>
         <CartProvider>
           <Router>
-            <div className="App">
+            <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#FAF7F2' }}>
               <Navbar />
-              <main>
+              <main style={{ flex: 1 }}>
                 <Routes>
                   <Route path="/" element={<Home />} />
                   <Route path="/products" element={<Products />} />

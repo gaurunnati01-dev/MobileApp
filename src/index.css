@@ -1,13 +1,85 @@
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+:root {
+  --ug-bg: #FAF7F2;
+  --ug-surface: #FFFFFF;
+  --ug-ink: #1B1917;
+  --ug-muted: #57534E;
+  --ug-border: #E6DFD3;
+  --ug-accent: #C85A17;
+  --ug-accent-dark: #9E430E;
+  --ug-forest: #1B5E3A;
+  --ug-nav: #17191C;
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--ug-bg);
+  color: var(--ug-ink);
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pond ripple concentric water wave animation */
+@keyframes pondRippleExpand {
+  0% {
+    transform: translate(-50%, -50%) scale(0.15);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.4);
+    opacity: 0;
+  }
+}
+
+.pond-ripple-ring {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  border: 1.5px solid rgba(200, 90, 23, 0.45);
+  background: radial-gradient(circle, rgba(200, 90, 23, 0.14) 0%, rgba(27, 94, 58, 0.06) 55%, transparent 75%);
+  animation: pondRippleExpand 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Book flip 3D perspective stage */
+.book-stage {
+  perspective: 1600px;
+}
+
+.book-leaf {
+  transform-style: preserve-3d;
+  transform-origin: left center;
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s ease;
+}
+
+/* Photo trail frame entry/fade */
+@keyframes trailFloatOut {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.75);
+  }
+  20% {
+    opacity: 0.96;
+    transform: translate(-50%, -56%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -72%) scale(0.88);
+  }
+}
+
+.photo-trail-item {
+  position: absolute;
+  pointer-events: none;
+  animation: trailFloatOut 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

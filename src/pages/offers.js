@@ -170,12 +170,12 @@ const Offers = () => {
         transition={{ duration: 0.5 }}
       >
         <Box sx={{ textAlign: 'center', mb: 6 }}>
-          <LocalOffer sx={{ fontSize: 60, color: '#ff6b35', mb: 2 }} />
-          <Typography variant="h3" component="h1" gutterBottom sx={{ fontWeight: 'bold', color: '#ff6b35' }}>
+          <LocalOffer sx={{ fontSize: 60, color: '#C85A17', mb: 2 }} />
+          <Typography variant="h3" component="h1" gutterBottom sx={{ fontWeight: 'bold', color: '#C85A17' }}>
             Special Offers & Deals
           </Typography>
           <Typography variant="h6" color="text.secondary">
-            Don't miss out on these amazing deals at Chaudhary Mobile Centre
+            Don't miss out on these seasonal savings at U-GAUR
           </Typography>
         </Box>
       </motion.div>

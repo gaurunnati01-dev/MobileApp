@@ -5,7 +5,7 @@ const CartContext = createContext();
 // Load cart from localStorage
 const loadCartFromStorage = () => {
   try {
-    const savedCart = localStorage.getItem('chaudharyMobileCart');
+    const savedCart = localStorage.getItem('ugaurCommerceCart') || localStorage.getItem('chaudharyMobileCart');
     if (savedCart) {
       const parsedCart = JSON.parse(savedCart);
       // Validate the structure
@@ -30,7 +30,7 @@ const saveCartToStorage = (cart) => {
       ...cart,
       lastUpdated: new Date().toISOString()
     };
-    localStorage.setItem('chaudharyMobileCart', JSON.stringify(cartToSave));
+    localStorage.setItem('ugaurCommerceCart', JSON.stringify(cartToSave));
   } catch (error) {
     console.error('Error saving cart to storage:', error);
   }

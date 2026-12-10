@@ -52,7 +52,7 @@ const Login = () => {
             Login
           </Typography>
           <Typography variant="body1" color="text.secondary" textAlign="center" sx={{ mb: 3 }}>
-            Welcome back to Chaudhary Mobile Centre
+            Welcome back to U-GAUR
           </Typography>
 
           <form onSubmit={handleSubmit}>
