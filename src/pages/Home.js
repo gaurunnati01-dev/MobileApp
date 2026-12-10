@@ -22,6 +22,7 @@ import {
   TableHead,
   TableRow,
   Alert,
+  LinearProgress,
 } from '@mui/material';
 import {
   LocalShipping,
@@ -49,6 +50,7 @@ import {
   FALLBACK_PRODUCTS,
   fetchCatalogProducts,
   lookupPincodeLive,
+  getProductFallbackSvg,
 } from '../services/catalogApi';
 
 const CATEGORIES = [
@@ -370,6 +372,72 @@ export default function Home() {
           </Box>
         </Paper>
 
+        {/* Lightning Deals Row (Amazon/Flipkart Claimed Meter Cards) */}
+        <Box sx={{ mb: 3.5 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, color: '#1B1917' }}>
+              Lightning Deals · Up to 42% Off
+            </Typography>
+            <Button size="small" onClick={() => navigate('/offers')} sx={{ color: '#C85A17', fontWeight: 700, textTransform: 'none' }}>
+              See all deals →
+            </Button>
+          </Box>
+          <Grid container spacing={2}>
+            {[...products]
+              .sort((a, b) => b.discountPercentage - a.discountPercentage)
+              .slice(0, 4)
+              .map((deal) => (
+                <Grid item xs={12} sm={6} md={3} key={deal._id}>
+                  <Paper
+                    elevation={0}
+                    onClick={() => navigate(`/product/${deal._id}`)}
+                    sx={{
+                      p: 2,
+                      bgcolor: '#FFFFFF',
+                      border: '1px solid #E6DFD3',
+                      borderRadius: 2.5,
+                      cursor: 'pointer',
+                      '&:hover': { borderColor: '#C85A17' },
+                    }}
+                  >
+                    <Box sx={{ height: 118, bgcolor: '#FAF7F2', borderRadius: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 1, mb: 1.25 }}>
+                      <img
+                        src={deal.image}
+                        alt={deal.name}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = getProductFallbackSvg(deal);
+                        }}
+                        style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
+                      />
+                    </Box>
+                    <Chip label={`${deal.discountPercentage}% OFF`} size="small" sx={{ bgcolor: '#C85A17', color: '#FFFFFF', fontWeight: 800, height: 20, fontSize: '0.68rem', mb: 0.75 }} />
+                    <Typography variant="body2" noWrap sx={{ fontWeight: 700, color: '#1B1917', mb: 0.4 }}>
+                      {deal.name}
+                    </Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 0.75 }} className="tabular-nums">
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>₹{Number(deal.price).toLocaleString('en-IN')}</Typography>
+                      <Typography variant="caption" sx={{ color: '#78716C', textDecoration: 'line-through' }}>₹{Number(deal.mrp).toLocaleString('en-IN')}</Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.35 }}>
+                      <Typography variant="caption" sx={{ color: '#C85A17', fontWeight: 700, fontSize: '0.7rem' }}>
+                        {deal.claimedPercent || 74}% claimed
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 700, fontSize: '0.7rem' }}>
+                        In stock
+                      </Typography>
+                    </Box>
+                    <LinearProgress
+                      variant="determinate"
+                      value={deal.claimedPercent || 74}
+                      sx={{ height: 5, borderRadius: 3, bgcolor: '#F3EDE2', '& .MuiLinearProgress-bar': { bgcolor: '#C85A17' } }}
+                    />
+                  </Paper>
+                </Grid>
+              ))}
+          </Grid>
+        </Box>
+
         {/* Amazon Quad-Grid Curated Bento Cards */}
         <Grid container spacing={2.25} sx={{ mb: 3.5 }}>
           {quadBuckets.map((bucket) => (
@@ -415,6 +483,10 @@ export default function Home() {
                             src={item.image}
                             alt={item.name}
                             loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = getProductFallbackSvg(item);
+                            }}
                             style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain', transition: 'transform 0.2s ease' }}
                           />
                         </Box>
@@ -603,7 +675,15 @@ export default function Home() {
                     }}
                   >
                     <Box sx={{ height: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 1 }}>
-                      <img src={item.image} alt={item.name} style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} />
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = getProductFallbackSvg(item);
+                        }}
+                        style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
+                      />
                     </Box>
                     <Typography variant="body2" noWrap sx={{ fontWeight: 700 }}>{item.name}</Typography>
                     <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 700 }}>
@@ -734,6 +814,10 @@ export default function Home() {
                   <img
                     src={inspectProduct.image}
                     alt={inspectProduct.name}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = getProductFallbackSvg(inspectProduct);
+                    }}
                     style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
                   />
                 </Box>

@@ -42,6 +42,7 @@ import {
   fetchProductById,
   fetchCatalogProducts,
   lookupPincodeLive,
+  getProductFallbackSvg,
 } from '../services/catalogApi';
 
 export default function ProductDetail() {
@@ -58,8 +59,13 @@ export default function ProductDetail() {
 
   const [product, setProduct] = useState(null);
   const [similarProducts, setSimilarProducts] = useState([]);
+  const [bundleAccessory, setBundleAccessory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
+
+  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+  const [selectedColorIdx, setSelectedColorIdx] = useState(0);
+
   const [pinInput, setPinInput] = useState(deliveryInfo?.pincode || '560001');
   const [checkingPin, setCheckingPin] = useState(false);
 
@@ -71,6 +77,8 @@ export default function ProductDetail() {
     let active = true;
     setLoading(true);
     setSelectedImage(0);
+    setSelectedVariantIdx(0);
+    setSelectedColorIdx(0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     Promise.all([fetchProductById(id), fetchCatalogProducts()]).then(([prodRes, catRes]) => {
@@ -78,10 +86,12 @@ export default function ProductDetail() {
       const item = prodRes.product;
       setProduct(item);
       trackViewed(item);
-      const related = catRes.products
-        .filter((p) => p._id !== item._id && p.category === item.category)
-        .slice(0, 4);
-      setSimilarProducts(related.length ? related : catRes.products.filter((p) => p._id !== item._id).slice(0, 4));
+      const others = catRes.products.filter((p) => p._id !== item._id);
+      const related = others.filter((p) => p.category === item.category).slice(0, 4);
+      setSimilarProducts(related.length ? related : others.slice(0, 4));
+      const companion =
+        others.find((p) => p.category === 'Accessories' || p.price < item.price) || others[0] || null;
+      setBundleAccessory(companion);
       setLoading(false);
     });
 
@@ -126,9 +136,21 @@ export default function ProductDetail() {
     );
   }
 
+  const activeVariant = product.variants?.[selectedVariantIdx] || { label: 'Standard', priceDelta: 0 };
+  const activeColor = product.colors?.[selectedColorIdx] || 'Classic';
+  const activePrice = product.price + (activeVariant.priceDelta || 0);
+  const activeMrp = product.mrp + (activeVariant.priceDelta || 0);
+
   const gallery = product.images?.length ? product.images : [product.image];
   const wishlisted = isWishlisted(product._id);
-  const emiPerMonth = Math.max(199, Math.round(product.price / 6));
+  const emiPerMonth = Math.max(199, Math.round(activePrice / 6));
+  const configuredProduct = {
+    ...product,
+    price: activePrice,
+    mrp: activeMrp,
+    selectedVariant: activeVariant.label,
+    selectedColor: activeColor,
+  };
 
   return (
     <Box sx={{ bgcolor: '#FAF7F2', minHeight: '100vh', py: 3 }}>
@@ -152,7 +174,7 @@ export default function ProductDetail() {
         </Breadcrumbs>
 
         <Grid container spacing={3.5}>
-          {/* Left Sticky Gallery + Action Buttons (Flipkart pattern) */}
+          {/* Left Sticky Gallery + Action Buttons */}
           <Grid item xs={12} md={5}>
             <Paper
               elevation={0}
@@ -181,6 +203,10 @@ export default function ProductDetail() {
                   <img
                     src={gallery[selectedImage] || product.image}
                     alt={product.name}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = getProductFallbackSvg(product);
+                    }}
                     style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
                   />
                 </Box>
@@ -221,7 +247,15 @@ export default function ProductDetail() {
                         flexShrink: 0,
                       }}
                     >
-                      <img src={imgUrl} alt="" style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} />
+                      <img
+                        src={imgUrl}
+                        alt=""
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = getProductFallbackSvg(product);
+                        }}
+                        style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
+                      />
                     </Box>
                   ))}
                 </Box>
@@ -234,8 +268,8 @@ export default function ProductDetail() {
                   variant="contained"
                   startIcon={<ShoppingCart />}
                   onClick={() => {
-                    addToCart(product, 1);
-                    setSnackMsg(`Added ${product.name} to cart`);
+                    addToCart(configuredProduct, 1);
+                    setSnackMsg(`Added ${product.name} (${activeVariant.label}, ${activeColor}) to cart`);
                   }}
                   sx={{
                     bgcolor: '#C85A17',
@@ -253,7 +287,7 @@ export default function ProductDetail() {
                   variant="contained"
                   startIcon={<FlashOn />}
                   onClick={() => {
-                    addToCart(product, 1);
+                    addToCart(configuredProduct, 1);
                     navigate('/checkout');
                   }}
                   sx={{
@@ -270,10 +304,10 @@ export default function ProductDetail() {
             </Paper>
           </Grid>
 
-          {/* Right Product Info, Bank Offers, Postal ETA & Reviews */}
+          {/* Right Product Info, Interactive Choice Variants, Bank Offers, Postal ETA & Combo */}
           <Grid item xs={12} md={7}>
             <Paper elevation={0} sx={{ p: { xs: 2.5, sm: 3.5 }, bgcolor: '#FFFFFF', border: '1px solid #E6DFD3', borderRadius: 3 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
                 <Chip label={product.brand || 'U-GAUR Assured'} size="small" sx={{ bgcolor: '#F3EDE2', fontWeight: 700 }} />
                 <Chip
                   icon={<Verified sx={{ fontSize: 14, color: '#C85A17 !important' }} />}
@@ -319,14 +353,14 @@ export default function ProductDetail() {
               {/* Pricing & Savings */}
               <Box sx={{ mb: 2.5 }} className="tabular-nums">
                 <Typography variant="caption" sx={{ color: '#1B5E3A', fontWeight: 800, display: 'block', mb: 0.3 }}>
-                  Special Marketplace Price
+                  Special Marketplace Price · {activeVariant.label} · {activeColor}
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, flexWrap: 'wrap' }}>
                   <Typography variant="h3" sx={{ fontWeight: 800, color: '#1B1917' }}>
-                    ₹{Number(product.price).toLocaleString('en-IN')}
+                    ₹{Number(activePrice).toLocaleString('en-IN')}
                   </Typography>
                   <Typography variant="h6" sx={{ color: '#78716C', textDecoration: 'line-through' }}>
-                    ₹{Number(product.mrp).toLocaleString('en-IN')}
+                    ₹{Number(activeMrp).toLocaleString('en-IN')}
                   </Typography>
                   <Typography variant="h6" sx={{ color: '#1B5E3A', fontWeight: 800 }}>
                     {product.discountPercentage}% off
@@ -337,7 +371,61 @@ export default function ProductDetail() {
                 </Typography>
               </Box>
 
-              {/* Available Bank & Coupon Offers (Flipkart pattern) */}
+              {/* Interactive Choice Selectors (Storage/Size & Colorway) */}
+              {(product.variants?.length > 0 || product.colors?.length > 0) && (
+                <Box sx={{ p: 2, mb: 2.5, bgcolor: '#FAF7F2', borderRadius: 2, border: '1px solid #E6DFD3' }}>
+                  {product.variants?.length > 0 && (
+                    <Box sx={{ mb: product.colors?.length ? 1.5 : 0 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 800, color: '#57534E', display: 'block', mb: 0.75 }}>
+                        SELECT {String(product.variantLabel || 'OPTION').toUpperCase()}:
+                      </Typography>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                        {product.variants.map((v, idx) => (
+                          <Chip
+                            key={v.label}
+                            label={v.priceDelta > 0 ? `${v.label} (+₹${v.priceDelta.toLocaleString('en-IN')})` : v.label}
+                            onClick={() => setSelectedVariantIdx(idx)}
+                            sx={{
+                              bgcolor: selectedVariantIdx === idx ? '#17191C' : '#FFFFFF',
+                              color: selectedVariantIdx === idx ? '#FFFFFF' : '#1B1917',
+                              border: '1px solid',
+                              borderColor: selectedVariantIdx === idx ? '#17191C' : '#D6CEC1',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          />
+                        ))}
+                      </Box>
+                    </Box>
+                  )}
+                  {product.colors?.length > 0 && (
+                    <Box>
+                      <Typography variant="caption" sx={{ fontWeight: 800, color: '#57534E', display: 'block', mb: 0.75 }}>
+                        FINISH / COLORWAY:
+                      </Typography>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                        {product.colors.map((c, idx) => (
+                          <Chip
+                            key={c}
+                            label={c}
+                            onClick={() => setSelectedColorIdx(idx)}
+                            sx={{
+                              bgcolor: selectedColorIdx === idx ? '#FFF4ED' : '#FFFFFF',
+                              color: selectedColorIdx === idx ? '#C85A17' : '#1B1917',
+                              border: '1px solid',
+                              borderColor: selectedColorIdx === idx ? '#C85A17' : '#D6CEC1',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          />
+                        ))}
+                      </Box>
+                    </Box>
+                  )}
+                </Box>
+              )}
+
+              {/* Available Bank & Coupon Offers */}
               <Box sx={{ p: 2, bgcolor: '#FAF7F2', borderRadius: 2, border: '1px solid #E6DFD3', mb: 2.5 }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1, display: 'flex', alignItems: 'center', gap: 0.75 }}>
                   <LocalOffer fontSize="small" sx={{ color: '#1B5E3A' }} /> Available Bank &amp; UPI Offers
@@ -352,6 +440,56 @@ export default function ProductDetail() {
                   • <strong>No-Cost EMI:</strong> Standard EMI starting at ₹{emiPerMonth.toLocaleString('en-IN')}/mo across major cards.
                 </Typography>
               </Box>
+
+              {/* Amazon Frequently Bought Together Combo Box */}
+              {bundleAccessory && (
+                <Paper elevation={0} sx={{ p: 2, mb: 2.5, border: '1px solid #E6DFD3', borderRadius: 2.5, bgcolor: '#FFFDF9' }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1.5 }}>
+                    Frequently Bought Together (Bundle &amp; Save ₹500)
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = getProductFallbackSvg(product);
+                      }}
+                      style={{ width: 54, height: 54, objectFit: 'contain', borderRadius: 6, background: '#FAF7F2', padding: 4 }}
+                    />
+                    <Typography variant="h6" sx={{ fontWeight: 700, color: '#57534E' }}>+</Typography>
+                    <img
+                      src={bundleAccessory.image}
+                      alt={bundleAccessory.name}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = getProductFallbackSvg(bundleAccessory);
+                      }}
+                      style={{ width: 54, height: 54, objectFit: 'contain', borderRadius: 6, background: '#FAF7F2', padding: 4 }}
+                    />
+                    <Box sx={{ flex: 1, minWidth: 180 }}>
+                      <Typography variant="caption" sx={{ display: 'block', fontWeight: 700 }}>
+                        {product.name} + {bundleAccessory.name}
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 800, color: '#1B5E3A' }} className="tabular-nums">
+                        Combo Total: ₹{Math.max(499, activePrice + bundleAccessory.price - 500).toLocaleString('en-IN')} (₹500 off)
+                      </Typography>
+                    </Box>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      onClick={() => {
+                        addToCart(configuredProduct, 1);
+                        addToCart(bundleAccessory, 1);
+                        setSnackMsg('Added bundle (both items) to your U-GAUR cart!');
+                      }}
+                      sx={{ bgcolor: '#17191C', textTransform: 'none', fontWeight: 700 }}
+                    >
+                      Add Both to Cart
+                    </Button>
+                  </Box>
+                </Paper>
+              )}
 
               {/* Live India Postal API Pincode Checker */}
               <Box sx={{ mb: 3 }}>

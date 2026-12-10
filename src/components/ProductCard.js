@@ -22,6 +22,7 @@ import {
 } from '@mui/icons-material';
 import { useCart } from '../context/CartContext';
 import { useNavigate } from 'react-router-dom';
+import { getProductFallbackSvg } from '../services/catalogApi';
 
 export default function ProductCard({
   product,
@@ -38,16 +39,18 @@ export default function ProductCard({
   const discount =
     product.discountPercentage || Math.max(5, Math.round(((mrp - product.price) / mrp) * 100));
   const emiPerMonth = Math.max(199, Math.round(product.price / 6));
+  const defaultVariant = product.variants?.[0]?.label;
+  const defaultColor = product.colors?.[0];
 
   const handleAdd = (e) => {
     e.stopPropagation();
-    addToCart(product, 1);
+    addToCart({ ...product, selectedVariant: defaultVariant, selectedColor: defaultColor }, 1);
     setSnackbarOpen(true);
   };
 
   const handleBuyNow = (e) => {
     e.stopPropagation();
-    addToCart(product, 1);
+    addToCart({ ...product, selectedVariant: defaultVariant, selectedColor: defaultColor }, 1);
     navigate('/checkout');
   };
 
@@ -72,7 +75,7 @@ export default function ProductCard({
           },
         }}
       >
-        {/* Top image container */}
+        {/* Top image container with automatic SVG fallback */}
         <Box
           sx={{
             position: 'relative',
@@ -89,6 +92,10 @@ export default function ProductCard({
             src={product.image}
             alt={product.name}
             loading="lazy"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = getProductFallbackSvg(product);
+            }}
             style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
           />
           <Chip
@@ -162,29 +169,37 @@ export default function ProductCard({
             {product.name}
           </Typography>
 
-          {/* Flipkart-style green rating badge */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.75 }}>
-            <Box
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 0.3,
-                bgcolor: '#1B5E3A',
-                color: '#FFFFFF',
-                px: 0.75,
-                py: 0.15,
-                borderRadius: 1,
-                fontSize: '0.72rem',
-                fontWeight: 700,
-              }}
-              className="tabular-nums"
-            >
-              {product.rating || 4.5}
-              <Star sx={{ fontSize: 11 }} />
+          {/* Rating + Variants choice hint */}
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.75, mt: 0.75 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 0.3,
+                  bgcolor: '#1B5E3A',
+                  color: '#FFFFFF',
+                  px: 0.75,
+                  py: 0.15,
+                  borderRadius: 1,
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                }}
+                className="tabular-nums"
+              >
+                {product.rating || 4.5}
+                <Star sx={{ fontSize: 11 }} />
+              </Box>
+              <Typography variant="caption" sx={{ color: '#78716C', fontWeight: 600 }}>
+                ({(product.reviews?.length || 12) + 40})
+              </Typography>
             </Box>
-            <Typography variant="caption" sx={{ color: '#78716C', fontWeight: 600 }}>
-              ({(product.reviews?.length || 12) + 40} ratings)
-            </Typography>
+
+            {product.variants?.length > 1 && (
+              <Typography variant="caption" sx={{ color: '#57534E', fontWeight: 600, fontSize: '0.68rem' }}>
+                {product.variants.length} choices
+              </Typography>
+            )}
           </Box>
 
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mt: 1.15 }} className="tabular-nums">

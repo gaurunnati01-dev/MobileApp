@@ -1,378 +1,181 @@
-import React from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Container,
   Grid,
   Typography,
-  Card,
-  CardContent,
-  CardMedia,
   Box,
   Chip,
   Button,
-  IconButton,
+  Paper,
+  Snackbar,
+  Alert,
+  LinearProgress,
 } from '@mui/material';
-import { motion } from 'framer-motion';
-import {
-  LocalOffer,
-  AccessTime,
-  CalendarToday,
-  Whatshot,
-  Share,
-  Favorite,
-  ShoppingCart,
-} from '@mui/icons-material';
+import { LocalOffer, Bolt, ContentCopy, ArrowForward } from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
+import ProductCard from '../components/ProductCard';
+import { FALLBACK_PRODUCTS, fetchCatalogProducts } from '../services/catalogApi';
 
-const Offers = () => {
-  const offers = [
-    {
-      id: 1,
-      title: 'Weekend Special',
-      description: 'Get flat 25% off on all smartphones this weekend',
-      discount: '25% OFF',
-      type: 'deal-of-the-day',
-      image: 'https://images.unsplash.com/photo-1598327105666-5b89351aff97?w=400&h=250&fit=crop',
-      validUntil: '2024-02-04',
-      category: 'Smartphones',
-      code: 'WEEKEND25',
-    },
-    {
-      id: 2,
-      title: 'New Year Bonanza',
-      description: 'Up to 40% off on latest mobile accessories',
-      discount: '40% OFF',
-      type: 'deal-of-the-month',
-      image: 'https://images.unsplash.com/photo-1601593346740-925612772716?w=400&h=250&fit=crop',
-      validUntil: '2024-02-28',
-      category: 'Accessories',
-      code: 'NEWYEAR40',
-    },
-    {
-      id: 3,
-      title: 'Clearance Sale',
-      description: 'Clearance stock - Up to 60% off on previous models',
-      discount: '60% OFF',
-      type: 'clearance',
-      image: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=400&h=250&fit=crop',
-      validUntil: '2024-02-15',
-      category: 'All Products',
-      code: 'CLEAR60',
-    },
-    {
-      id: 4,
-      title: 'Student Special',
-      description: 'Extra 15% off for students on all products',
-      discount: '15% OFF',
-      type: 'special',
-      image: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=400&h=250&fit=crop',
-      validUntil: '2024-03-31',
-      category: 'All Products',
-      code: 'STUDENT15',
-    },
-    {
-      id: 5,
-      title: 'Exchange Offer',
-      description: 'Get best value for your old phone + additional discount',
-      discount: 'UPTO 70%',
-      type: 'exchange',
-      image: 'https://images.unsplash.com/photo-1565849904461-04a58ad377e0?w=400&h=250&fit=crop',
-      validUntil: '2024-02-29',
-      category: 'Smartphones',
-      code: 'EXCHANGE70',
-    },
-    {
-      id: 6,
-      title: 'Free Accessories',
-      description: 'Buy any smartphone and get free earphones + case',
-      discount: 'FREE',
-      type: 'combo',
-      image: 'https://images.unsplash.com/photo-1605236453806-6ff36851218e?w=400&h=250&fit=crop',
-      validUntil: '2024-02-20',
-      category: 'Smartphones',
-      code: 'FREEGIFTS',
-    },
-  ];
+const COUPONS = [
+  { code: 'UGAUR10', title: '10% Instant Bank & UPI Offer', desc: 'Valid up to ₹2,000 on orders ₹1,499+', tag: 'POPULAR' },
+  { code: 'FESTIVE15', title: '15% Mega Category Saver', desc: 'Extra savings on electronics, watches & wardrobe', tag: 'LIMITED TIME' },
+  { code: 'FIRST50', title: 'Flat ₹250 Welcome Credit', desc: 'No minimum order value on first checkout', tag: 'NEW SHOPPER' },
+];
 
-  const getTypeColor = (type) => {
-    switch (type) {
-      case 'deal-of-the-day':
-        return '#ff4444';
-      case 'deal-of-the-month':
-        return '#ff6b35';
-      case 'clearance':
-        return '#4caf50';
-      case 'special':
-        return '#2196f3';
-      case 'exchange':
-        return '#ff9800';
-      case 'combo':
-        return '#9c27b0';
-      default:
-        return '#666';
+export default function Offers() {
+  const navigate = useNavigate();
+  const [products, setProducts] = useState(FALLBACK_PRODUCTS);
+  const [copiedCode, setCopiedCode] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetchCatalogProducts().then(({ products: list }) => {
+      if (active && list.length) setProducts(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const topDeals = useMemo(
+    () => [...products].sort((a, b) => b.discountPercentage - a.discountPercentage).slice(0, 12),
+    [products]
+  );
+
+  const copyCoupon = (code) => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(code).catch(() => {});
     }
-  };
-
-  const getTypeIcon = (type) => {
-    switch (type) {
-      case 'deal-of-the-day':
-        return <AccessTime />;
-      case 'deal-of-the-month':
-        return <CalendarToday />;
-      case 'clearance':
-        return <Whatshot />;
-      default:
-        return <LocalOffer />;
-    }
-  };
-
-  const getTypeLabel = (type) => {
-    switch (type) {
-      case 'deal-of-the-day':
-        return 'Deal of the Day';
-      case 'deal-of-the-month':
-        return 'Deal of the Month';
-      case 'clearance':
-        return 'Clearance Sale';
-      case 'special':
-        return 'Special Offer';
-      case 'exchange':
-        return 'Exchange Offer';
-      case 'combo':
-        return 'Combo Offer';
-      default:
-        return 'Offer';
-    }
-  };
-
-  const handleShareOffer = (offer) => {
-    if (navigator.share) {
-      navigator.share({
-        title: offer.title,
-        text: offer.description,
-        url: window.location.href,
-      });
-    } else {
-      navigator.clipboard.writeText(`${offer.title}: ${offer.description} - Use code: ${offer.code}`);
-      alert('Offer details copied to clipboard!');
-    }
-  };
-
-  const handleAddToCart = (offer) => {
-    // Here you would typically navigate to products page with offer filter
-    alert(`Redirecting to products with offer: ${offer.code}`);
+    setCopiedCode(code);
   };
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-      {/* Header Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-      >
-        <Box sx={{ textAlign: 'center', mb: 6 }}>
-          <LocalOffer sx={{ fontSize: 60, color: '#C85A17', mb: 2 }} />
-          <Typography variant="h3" component="h1" gutterBottom sx={{ fontWeight: 'bold', color: '#C85A17' }}>
-            Special Offers & Deals
-          </Typography>
-          <Typography variant="h6" color="text.secondary">
-            Don't miss out on these seasonal savings at U-GAUR
-          </Typography>
-        </Box>
-      </motion.div>
-
-      {/* Offers Grid */}
-      <Grid container spacing={3}>
-        {offers.map((offer, index) => (
-          <Grid item xs={12} md={6} lg={4} key={offer.id}>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: index * 0.1 }}
-              whileHover={{ y: -5 }}
-            >
-              <Card sx={{ 
-                height: '100%', 
-                position: 'relative',
-                borderRadius: 3,
-                overflow: 'hidden',
-                boxShadow: 3,
-                transition: 'all 0.3s ease',
-                '&:hover': {
-                  boxShadow: 6,
-                }
-              }}>
-                {/* Discount Badge */}
-                <Box
-                  sx={{
-                    position: 'absolute',
-                    top: 16,
-                    right: 16,
-                    zIndex: 2,
-                  }}
-                >
-                  <Chip
-                    label={offer.discount}
-                    sx={{
-                      bgcolor: getTypeColor(offer.type),
-                      color: 'white',
-                      fontWeight: 'bold',
-                      fontSize: '1rem',
-                      px: 1,
-                    }}
-                  />
-                </Box>
-
-                {/* Type Badge */}
-                <Box
-                  sx={{
-                    position: 'absolute',
-                    top: 16,
-                    left: 16,
-                    zIndex: 2,
-                  }}
-                >
-                  <Chip
-                    icon={getTypeIcon(offer.type)}
-                    label={getTypeLabel(offer.type)}
-                    variant="outlined"
-                    sx={{
-                      borderColor: getTypeColor(offer.type),
-                      color: getTypeColor(offer.type),
-                      fontWeight: 'bold',
-                      bgcolor: 'white',
-                    }}
-                    size="small"
-                  />
-                </Box>
-
-                <CardMedia
-                  component="img"
-                  height="200"
-                  image={offer.image}
-                  alt={offer.title}
-                  sx={{
-                    objectFit: 'cover',
-                    transition: 'transform 0.3s ease',
-                    '&:hover': {
-                      transform: 'scale(1.05)',
-                    }
-                  }}
-                />
-
-                <CardContent sx={{ p: 3 }}>
-                  <Typography variant="h5" component="h2" gutterBottom sx={{ fontWeight: 'bold' }}>
-                    {offer.title}
-                  </Typography>
-                  
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2, minHeight: 40 }}>
-                    {offer.description}
-                  </Typography>
-
-                  {/* Offer Details */}
-                  <Box sx={{ mb: 2 }}>
-                    <Chip
-                      label={`Category: ${offer.category}`}
-                      variant="outlined"
-                      size="small"
-                      sx={{ mr: 1, mb: 1 }}
-                    />
-                    <Chip
-                      icon={<CalendarToday />}
-                      label={`Valid until: ${new Date(offer.validUntil).toLocaleDateString()}`}
-                      variant="outlined"
-                      size="small"
-                      sx={{ mb: 1 }}
-                    />
-                  </Box>
-
-                  {/* Offer Code */}
-                  <Box sx={{ 
-                    bgcolor: 'grey.50', 
-                    p: 2, 
-                    borderRadius: 2, 
-                    mb: 2,
-                    border: '2px dashed',
-                    borderColor: 'primary.main'
-                  }}>
-                    <Typography variant="body2" color="text.secondary" gutterBottom>
-                      Use Code:
-                    </Typography>
-                    <Typography variant="h6" sx={{ color: '#ff6b35', fontWeight: 'bold' }}>
-                      {offer.code}
-                    </Typography>
-                  </Box>
-
-                  {/* Action Buttons */}
-                  <Box sx={{ display: 'flex', gap: 1 }}>
-                    <Button
-                      variant="contained"
-                      startIcon={<ShoppingCart />}
-                      onClick={() => handleAddToCart(offer)}
-                      sx={{ 
-                        flex: 1,
-                        bgcolor: '#ff6b35',
-                        '&:hover': {
-                          bgcolor: '#e55a2b',
-                        }
-                      }}
-                    >
-                      Shop Now
-                    </Button>
-                    <IconButton
-                      onClick={() => handleShareOffer(offer)}
-                      sx={{
-                        border: '1px solid',
-                        borderColor: 'divider',
-                      }}
-                    >
-                      <Share />
-                    </IconButton>
-                    <IconButton
-                      sx={{
-                        border: '1px solid',
-                        borderColor: 'divider',
-                      }}
-                    >
-                      <Favorite />
-                    </IconButton>
-                  </Box>
-                </CardContent>
-              </Card>
-            </motion.div>
-          </Grid>
-        ))}
-      </Grid>
-
-      {/* Additional Info Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.5 }}
-      >
-        <Box sx={{ mt: 6, p: 4, bgcolor: 'grey.50', borderRadius: 3, textAlign: 'center' }}>
-          <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold' }}>
-            🎉 More Offers Coming Soon!
-          </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-            Stay tuned for weekly flash sales and exclusive member-only deals
-          </Typography>
-          <Button 
-            variant="outlined" 
-            sx={{ 
-              borderColor: '#ff6b35', 
-              color: '#ff6b35',
-              '&:hover': {
-                borderColor: '#e55a2b',
-                bgcolor: 'rgba(255,107,53,0.04)'
-              }
-            }}
+    <Box sx={{ bgcolor: '#FAF7F2', minHeight: '88vh', py: 4 }}>
+      <Container maxWidth="xl">
+        {/* Hero Deals Banner */}
+        <Paper
+          elevation={0}
+          sx={{
+            p: { xs: 3, md: 4 },
+            mb: 4,
+            bgcolor: '#17191C',
+            color: '#FFFFFF',
+            borderRadius: 3,
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 2,
+          }}
+        >
+          <Box>
+            <Chip
+              icon={<Bolt sx={{ color: '#FDE047 !important' }} />}
+              label="U-GAUR LIGHTNING DEALS & BANK COUPONS"
+              size="small"
+              sx={{ bgcolor: '#262D38', color: '#FDE047', fontWeight: 700, mb: 1.5 }}
+            />
+            <Typography variant="h3" sx={{ fontWeight: 800, mb: 1 }}>
+              Today's Highest Savings
+            </Typography>
+            <Typography variant="body1" sx={{ color: '#CBD5E1', maxWidth: 600 }}>
+              Real-time markdowns across 194+ API-synced products plus instant promo codes redeemable directly in your Cart.
+            </Typography>
+          </Box>
+          <Button
+            variant="contained"
+            endIcon={<ArrowForward />}
+            onClick={() => navigate('/products')}
+            sx={{ bgcolor: '#C85A17', textTransform: 'none', fontWeight: 700, px: 3, py: 1.25 }}
           >
-            Notify Me About New Offers
+            Browse Full Catalog
           </Button>
-        </Box>
-      </motion.div>
-    </Container>
-  );
-};
+        </Paper>
 
-export default Offers;
+        {/* Active Promo Coupons */}
+        <Grid container spacing={2.5} sx={{ mb: 5 }}>
+          {COUPONS.map((c) => (
+            <Grid item xs={12} md={4} key={c.code}>
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2.5,
+                  height: '100%',
+                  bgcolor: '#FFFFFF',
+                  border: '1px solid #E6DFD3',
+                  borderRadius: 2.5,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <Box>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                    <Chip label={c.tag} size="small" sx={{ bgcolor: '#FFF4ED', color: '#C85A17', fontWeight: 800, fontSize: '0.68rem' }} />
+                    <LocalOffer sx={{ color: '#1B5E3A', fontSize: 18 }} />
+                  </Box>
+                  <Typography variant="h6" sx={{ fontWeight: 800, color: '#1B1917', mb: 0.5 }}>
+                    {c.title}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    {c.desc}
+                  </Typography>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.25, bgcolor: '#FAF7F2', borderRadius: 2, border: '1px dashed #C85A17' }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800, letterSpacing: '0.06em', color: '#C85A17' }}>
+                    {c.code}
+                  </Typography>
+                  <Button
+                    size="small"
+                    startIcon={<ContentCopy fontSize="small" />}
+                    onClick={() => copyCoupon(c.code)}
+                    sx={{ textTransform: 'none', fontWeight: 700, color: '#1B1917' }}
+                  >
+                    Copy Code
+                  </Button>
+                </Box>
+              </Paper>
+            </Grid>
+          ))}
+        </Grid>
+
+        {/* Lightning Deals Catalog Grid */}
+        <Typography variant="h5" sx={{ fontWeight: 800, color: '#1B1917', mb: 2.5 }}>
+          Top Discounted Picks ({topDeals.length})
+        </Typography>
+        <Grid container spacing={2.5}>
+          {topDeals.map((product) => (
+            <Grid item xs={12} sm={6} md={4} lg={3} key={product._id}>
+              <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+                <Box sx={{ flex: 1 }}>
+                  <ProductCard product={product} />
+                </Box>
+                <Paper elevation={0} sx={{ mt: 0.75, px: 1.5, py: 0.75, bgcolor: '#FFFFFF', border: '1px solid #E6DFD3', borderRadius: 2 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.4 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#C85A17' }}>
+                      {product.claimedPercent || 72}% Claimed
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#57534E', fontWeight: 600 }}>
+                      Limited Stock
+                    </Typography>
+                  </Box>
+                  <LinearProgress
+                    variant="determinate"
+                    value={product.claimedPercent || 72}
+                    sx={{ height: 5, borderRadius: 3, bgcolor: '#F3EDE2', '& .MuiLinearProgress-bar': { bgcolor: '#C85A17' } }}
+                  />
+                </Paper>
+              </Box>
+            </Grid>
+          ))}
+        </Grid>
+      </Container>
+
+      <Snackbar open={Boolean(copiedCode)} autoHideDuration={2400} onClose={() => setCopiedCode('')}>
+        <Alert severity="success" onClose={() => setCopiedCode('')}>
+          Copied coupon <strong>{copiedCode}</strong> — apply it in your U-GAUR Cart!
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+}

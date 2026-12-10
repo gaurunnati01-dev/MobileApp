@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Typography, Button, IconButton, Chip } from '@mui/material';
 import { ChevronLeft, ChevronRight, ShoppingBag } from '@mui/icons-material';
+import { getProductFallbackSvg } from '../../services/catalogApi';
 
 export default function BookFlipShowcase({ items = [], onAddToCart, onInspect }) {
   const pages = items.slice(0, 5);
@@ -72,8 +73,13 @@ export default function BookFlipShowcase({ items = [], onAddToCart, onInspect })
           }}
         >
           <img
+            key={current._id}
             src={current.image}
             alt={current.name}
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = getProductFallbackSvg(current);
+            }}
             style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
           />
         </Box>

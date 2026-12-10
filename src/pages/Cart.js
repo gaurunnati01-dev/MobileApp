@@ -27,6 +27,7 @@ import {
 } from '@mui/icons-material';
 import { useCart } from '../context/CartContext';
 import { useNavigate } from 'react-router-dom';
+import { getProductFallbackSvg } from '../services/catalogApi';
 
 const PROMO_CODES = {
   UGAUR10: { rate: 0.1, max: 2000, label: '10% Instant Discount (up to ₹2,000)' },
@@ -156,12 +157,22 @@ export default function Cart() {
                       flexShrink: 0,
                     }}
                   >
-                    <img src={item.image} alt={item.name} style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} />
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = getProductFallbackSvg(item);
+                      }}
+                      style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
+                    />
                   </Box>
 
                   <Box sx={{ flex: 1 }}>
                     <Typography variant="caption" sx={{ color: '#57534E', fontWeight: 600 }}>
                       {item.brand || 'U-GAUR Assured'}
+                      {item.selectedVariant ? ` · ${item.selectedVariant}` : ''}
+                      {item.selectedColor ? ` · ${item.selectedColor}` : ''}
                     </Typography>
                     <Typography
                       variant="h6"

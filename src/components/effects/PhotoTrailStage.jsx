@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Box, Typography } from '@mui/material';
+import { getProductFallbackSvg } from '../../services/catalogApi';
 
 export default function PhotoTrailStage({ items = [] }) {
   const [trails, setTrails] = useState([]);
@@ -20,7 +21,7 @@ export default function PhotoTrailStage({ items = [] }) {
     idxRef.current += 1;
     const id = ++idRef.current;
 
-    setTrails((prev) => [...prev.slice(-6), { id, x, y, image: item.image, name: item.name }]);
+    setTrails((prev) => [...prev.slice(-6), { id, x, y, item, image: item.image, name: item.name }]);
     setTimeout(() => {
       setTrails((prev) => prev.filter((t) => t.id !== id));
     }, 1050);
@@ -66,6 +67,10 @@ export default function PhotoTrailStage({ items = [] }) {
           <img
             src={t.image}
             alt={t.name}
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = getProductFallbackSvg(t.item);
+            }}
             style={{ width: '100%', height: '100%', objectFit: 'contain' }}
           />
         </Box>
