@@ -21,23 +21,80 @@ import {
   ListItemAvatar,
   Avatar,
   Paper,
+  Chip,
 } from '@mui/material';
-import { CheckCircleOutline, VerifiedUser } from '@mui/icons-material';
+import {
+  CheckCircleOutline,
+  VerifiedUser,
+  Lock,
+  Download,
+  LocalShipping,
+} from '@mui/icons-material';
 import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { lookupPincodeLive } from '../services/catalogApi';
+import PaymentGatewayModal from '../components/PaymentGatewayModal';
 
-const STEPS = ['Delivery Address', 'Payment Method', 'Confirm & Place Order'];
+const STEPS = ['Delivery Address', 'Payment Method', 'Review & Pay'];
 
 const PAYMENT_OPTIONS = [
-  { value: 'upi', label: 'UPI (GPay / PhonePe / Paytm)', desc: 'Zero-fee instant UPI verification' },
-  { value: 'card', label: 'Credit / Debit / RuPay Card', desc: '10% Instant Bank Savings eligible' },
-  { value: 'emi', label: 'No-Cost EMI', desc: 'Split across 3–6 monthly installments' },
-  { value: 'cod', label: 'Cash / Pay on Delivery', desc: 'Inspect sealed box before paying' },
+  { value: 'upi', label: 'UPI / Instant QR (GPay / PhonePe / Paytm)', desc: 'Live QR code + VPA validation + 3DS sandbox authorization' },
+  { value: 'card', label: 'Credit / Debit / RuPay Card', desc: 'Luhn checksum + Visa/Mastercard/RuPay detection + OTP verify' },
+  { value: 'emi', label: 'Netbanking & No-Cost EMI', desc: 'Major Indian banks & 3–6 month 0% APR EMI schedule' },
+  { value: 'cod', label: 'Cash / Pay on Delivery', desc: 'Inspect sealed package before paying at doorstep' },
 ];
+
+function downloadInvoiceTxt(order) {
+  const taxable = Math.round(order.total / 1.18);
+  const gstTotal = order.total - taxable;
+  const cgst = Math.round(gstTotal / 2);
+  const sgst = gstTotal - cgst;
+  const lines = [
+    '====================================================',
+    '             U-GAUR MARKETPLACE — TAX INVOICE       ',
+    '====================================================',
+    `Order ID         : ${order.orderId}`,
+    `Order Date       : ${new Date(order.createdAt).toLocaleString()}`,
+    `Payment Status   : ${order.paymentStatus}`,
+    `Gateway          : ${order.gateway || 'Pay on Delivery'}`,
+    `Transaction ID   : ${order.transactionId || 'COD-ON-DELIVERY'}`,
+    order.rrn ? `Bank RRN         : ${order.rrn}` : null,
+    order.idempotencyKey ? `Idempotency Key  : ${order.idempotencyKey}` : null,
+    `Instrument       : ${order.maskedInstrument || order.paymentMethod?.toUpperCase()}`,
+    '----------------------------------------------------',
+    'DELIVER TO:',
+    `${order.shippingInfo.fullName} (${order.shippingInfo.phone})`,
+    `${order.shippingInfo.addressLine}`,
+    `${order.shippingInfo.city}, ${order.shippingInfo.state} - ${order.shippingInfo.pincode}`,
+    '----------------------------------------------------',
+    'ITEMS:',
+    ...order.items.map(
+      (it, i) => `${i + 1}. ${it.name} x${it.quantity} — INR ${(it.price * it.quantity).toLocaleString('en-IN')}`
+    ),
+    '----------------------------------------------------',
+    `Items Subtotal   : INR ${Number(order.subtotal || 0).toLocaleString('en-IN')}`,
+    `Coupon Discount  : -INR ${Number(order.couponDiscount || 0).toLocaleString('en-IN')}`,
+    `Delivery Fee     : ${order.shippingFee === 0 ? 'FREE' : `INR ${order.shippingFee}`}`,
+    `Taxable Value    : INR ${taxable.toLocaleString('en-IN')}`,
+    `CGST (9%)        : INR ${cgst.toLocaleString('en-IN')}`,
+    `SGST (9%)        : INR ${sgst.toLocaleString('en-IN')}`,
+    `TOTAL PAID       : INR ${Number(order.total || 0).toLocaleString('en-IN')}`,
+    '====================================================',
+  ].filter(Boolean);
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `UGaur-Invoice-${order.orderId}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function Checkout() {
   const { cartItems, getCartTotal, placeOrder, deliveryInfo } = useCart();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -45,11 +102,12 @@ export default function Checkout() {
   const [paymentMethod, setPaymentMethod] = useState(location.state?.selectedPayment || 'upi');
   const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [pinLookupLoading, setPinLookupLoading] = useState(false);
+  const [gatewayOpen, setGatewayOpen] = useState(false);
 
   const [shippingInfo, setShippingInfo] = useState({
-    fullName: '',
-    phone: '',
-    email: '',
+    fullName: user?.name?.replace(' (Demo)', '') || '',
+    phone: user?.phone || '',
+    email: user?.email || '',
     pincode: deliveryInfo?.pincode || '560001',
     city: deliveryInfo?.city || 'Bengaluru',
     state: deliveryInfo?.state || 'Karnataka',
@@ -80,53 +138,197 @@ export default function Checkout() {
     }
   };
 
+  const fillSampleAddress = () => {
+    setShippingInfo({
+      fullName: user?.name?.replace(' (Demo)', '') || 'Ananya Verma',
+      phone: '9876543210',
+      email: user?.email || 'ananya@ugaur.in',
+      pincode: '560001',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      addressLine: '42 Indiranagar 100 Feet Road, Near Metro Station',
+    });
+    setErrorMsg('');
+  };
+
   const handleNext = () => {
     setErrorMsg('');
     if (activeStep === 0) {
-      if (!shippingInfo.fullName.trim() || !shippingInfo.phone.trim() || !shippingInfo.addressLine.trim() || shippingInfo.pincode.length !== 6) {
+      if (
+        !shippingInfo.fullName.trim() ||
+        shippingInfo.phone.replace(/\D/g, '').length < 10 ||
+        !shippingInfo.addressLine.trim() ||
+        shippingInfo.pincode.length !== 6
+      ) {
         setErrorMsg('Please complete Full Name, 10-digit Phone, 6-digit Pincode, and Street Address.');
         return;
       }
       setActiveStep(1);
     } else if (activeStep === 1) {
       setActiveStep(2);
-    } else {
+    } else if (paymentMethod === 'cod') {
       const created = placeOrder({
         items: cartItems,
         shippingInfo,
-        paymentMethod,
-        upiId,
+        paymentMethod: 'cod',
+        gateway: 'U-GAUR Cash on Delivery',
+        maskedInstrument: 'Pay on Delivery (Cash / UPI at Doorstep)',
         subtotal,
         couponDiscount,
         shippingFee,
         total: finalTotal,
       });
       setConfirmedOrder(created);
+    } else {
+      setGatewayOpen(true);
     }
   };
 
+  const handleGatewaySuccess = (gatewayResult) => {
+    setGatewayOpen(false);
+    const created = placeOrder({
+      items: cartItems,
+      shippingInfo,
+      ...gatewayResult,
+      subtotal,
+      couponDiscount,
+      shippingFee,
+      total: finalTotal,
+    });
+    setConfirmedOrder(created);
+  };
+
   if (confirmedOrder) {
+    const taxableValue = Math.round(confirmedOrder.total / 1.18);
+    const gstAmount = confirmedOrder.total - taxableValue;
     return (
-      <Box sx={{ bgcolor: '#FAF7F2', minHeight: '80vh', py: 8 }}>
-        <Container maxWidth="sm">
-          <Paper elevation={0} sx={{ p: 4, textAlign: 'center', border: '1px solid #E6DFD3', borderRadius: 3 }}>
-            <CheckCircleOutline sx={{ fontSize: 64, color: '#1B5E3A', mb: 1.5 }} />
-            <Typography variant="h4" sx={{ fontWeight: 800, mb: 1 }}>
-              Order Confirmed!
-            </Typography>
-            <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-              Order Reference: <strong>{confirmedOrder.orderId}</strong>
-            </Typography>
-            <Alert severity="success" sx={{ textAlign: 'left', mb: 3 }}>
-              Delivering to <strong>{shippingInfo.fullName}</strong>, {shippingInfo.city} ({shippingInfo.pincode}). You can inspect your order status anytime in the top <strong>Orders</strong> drawer.
+      <Box sx={{ bgcolor: '#FAF7F2', minHeight: '82vh', py: 5 }}>
+        <Container maxWidth="md">
+          <Paper elevation={0} sx={{ p: { xs: 2.5, sm: 4 }, border: '1px solid #E6DFD3', borderRadius: 3 }}>
+            <Box sx={{ textAlign: 'center', mb: 3 }}>
+              <CheckCircleOutline sx={{ fontSize: 60, color: '#1B5E3A', mb: 1 }} />
+              <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.75 }}>
+                Order Confirmed &amp; Payment Verified
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Order Reference: <strong>{confirmedOrder.orderId}</strong> · Status:{' '}
+                <Chip
+                  size="small"
+                  label={confirmedOrder.paymentStatus}
+                  sx={{ bgcolor: '#EAF4EE', color: '#1B5E3A', fontWeight: 800, ml: 0.5 }}
+                />
+              </Typography>
+            </Box>
+
+            {/* Tax Invoice / Payment Receipt Card */}
+            <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2.5, bgcolor: '#FAF7F2', mb: 3 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                  Tax Invoice &amp; Gateway Receipt
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {new Date(confirmedOrder.createdAt).toLocaleString()}
+                </Typography>
+              </Box>
+              <Divider sx={{ mb: 1.5 }} />
+
+              <Grid container spacing={2} sx={{ mb: 2 }}>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, display: 'block' }}>
+                    DELIVERY ADDRESS
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {confirmedOrder.shippingInfo.fullName} ({confirmedOrder.shippingInfo.phone})
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                    {confirmedOrder.shippingInfo.addressLine}, {confirmedOrder.shippingInfo.city},{' '}
+                    {confirmedOrder.shippingInfo.state} — {confirmedOrder.shippingInfo.pincode}
+                  </Typography>
+                </Grid>
+
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, display: 'block' }}>
+                    PAYMENT RECEIPT
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {confirmedOrder.maskedInstrument}
+                  </Typography>
+                  {confirmedOrder.transactionId && (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                      Txn ID: {confirmedOrder.transactionId} · RRN: {confirmedOrder.rrn}
+                    </Typography>
+                  )}
+                  {confirmedOrder.idempotencyKey && (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                      Idempotency Key: {confirmedOrder.idempotencyKey}
+                    </Typography>
+                  )}
+                </Grid>
+              </Grid>
+
+              <Divider sx={{ mb: 1.5 }} />
+              <List dense disablePadding>
+                {confirmedOrder.items.map((it) => (
+                  <ListItem key={it._id} sx={{ px: 0 }}>
+                    <ListItemText
+                      primary={`${it.name} (x${it.quantity})`}
+                      primaryTypographyProps={{ variant: 'body2', fontWeight: 600 }}
+                    />
+                    <Typography variant="body2" sx={{ fontWeight: 700 }} className="tabular-nums">
+                      ₹{(it.price * it.quantity).toLocaleString('en-IN')}
+                    </Typography>
+                  </ListItem>
+                ))}
+              </List>
+              <Divider sx={{ my: 1.5 }} />
+
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }} className="tabular-nums">
+                <Typography variant="caption" color="text.secondary">
+                  Taxable Value (Excl. GST)
+                </Typography>
+                <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                  ₹{taxableValue.toLocaleString('en-IN')}
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.75 }} className="tabular-nums">
+                <Typography variant="caption" color="text.secondary">
+                  Included GST (18%: CGST 9% + SGST 9%)
+                </Typography>
+                <Typography variant="caption" sx={{ fontWeight: 700 }}>
+                  ₹{gstAmount.toLocaleString('en-IN')}
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 0.75, borderTop: '1px dashed #D6CEC2' }} className="tabular-nums">
+                <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                  Total Amount
+                </Typography>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#C85A17' }}>
+                  ₹{confirmedOrder.total.toLocaleString('en-IN')}
+                </Typography>
+              </Box>
+            </Paper>
+
+            <Alert icon={<LocalShipping />} severity="info" sx={{ mb: 3 }}>
+              Track live fulfillment milestones anytime from the top <strong>Orders</strong> drawer!
             </Alert>
-            <Button
-              variant="contained"
-              onClick={() => navigate('/')}
-              sx={{ bgcolor: '#C85A17', textTransform: 'none', fontWeight: 700, px: 4 }}
-            >
-              Continue Shopping
-            </Button>
+
+            <Box sx={{ display: 'flex', gap: 1.5, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <Button
+                variant="outlined"
+                startIcon={<Download />}
+                onClick={() => downloadInvoiceTxt(confirmedOrder)}
+                sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#C85A17', color: '#C85A17' }}
+              >
+                Download GST Invoice
+              </Button>
+              <Button
+                variant="contained"
+                onClick={() => navigate('/')}
+                sx={{ bgcolor: '#C85A17', textTransform: 'none', fontWeight: 700, px: 4 }}
+              >
+                Continue Shopping
+              </Button>
+            </Box>
           </Paper>
         </Container>
       </Box>
@@ -151,9 +353,21 @@ export default function Checkout() {
   return (
     <Box sx={{ bgcolor: '#FAF7F2', minHeight: '85vh', py: 4 }}>
       <Container maxWidth="lg">
-        <Typography variant="h4" sx={{ fontWeight: 800, mb: 3 }}>
-          Secure U-GAUR Checkout
-        </Typography>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
+          <Typography variant="h4" sx={{ fontWeight: 800 }}>
+            Secure U-GAUR Checkout
+          </Typography>
+          {activeStep === 0 && (
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={fillSampleAddress}
+              sx={{ textTransform: 'none', fontWeight: 700, borderColor: '#1B5E3A', color: '#1B5E3A' }}
+            >
+              Fill Sample Bengaluru Address
+            </Button>
+          )}
+        </Box>
 
         <Stepper activeStep={activeStep} sx={{ mb: 4 }}>
           {STEPS.map((label) => (
@@ -183,9 +397,9 @@ export default function Checkout() {
                     <TextField
                       fullWidth
                       required
-                      label="Mobile Number"
+                      label="10-Digit Mobile Number"
                       value={shippingInfo.phone}
-                      onChange={(e) => setShippingInfo({ ...shippingInfo, phone: e.target.value })}
+                      onChange={(e) => setShippingInfo({ ...shippingInfo, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
                     />
                   </Grid>
                   <Grid item xs={12} sm={4}>
@@ -264,8 +478,8 @@ export default function Checkout() {
                     <TextField
                       fullWidth
                       size="small"
-                      label="Enter UPI ID (optional for demo)"
-                      placeholder="yourname@okaxis"
+                      label="Preferred UPI ID (pre-filled inside gateway)"
+                      placeholder="ananya@okicici"
                       value={upiId}
                       onChange={(e) => setUpiId(e.target.value)}
                       sx={{ mt: 1.5 }}
@@ -307,10 +521,15 @@ export default function Checkout() {
                 </Button>
                 <Button
                   variant="contained"
+                  startIcon={activeStep === 2 && paymentMethod !== 'cod' ? <Lock fontSize="small" /> : null}
                   onClick={handleNext}
                   sx={{ bgcolor: '#C85A17', textTransform: 'none', fontWeight: 700, px: 3.5, '&:hover': { bgcolor: '#9E430E' } }}
                 >
-                  {activeStep === 2 ? `Place Order · ₹${finalTotal.toLocaleString('en-IN')}` : 'Continue'}
+                  {activeStep === 2
+                    ? paymentMethod === 'cod'
+                      ? `Place COD Order · ₹${finalTotal.toLocaleString('en-IN')}`
+                      : `Pay ₹${finalTotal.toLocaleString('en-IN')} via Gateway`
+                    : 'Continue'}
                 </Button>
               </Box>
             </Card>
@@ -344,12 +563,22 @@ export default function Checkout() {
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: '#57534E' }}>
                 <VerifiedUser sx={{ fontSize: 16, color: '#1B5E3A' }} />
-                <Typography variant="caption">Protected by U-GAUR Buyer Guarantee</Typography>
+                <Typography variant="caption">Protected by U-GAUR Pay Gateway &amp; Buyer Guarantee</Typography>
               </Box>
             </Paper>
           </Grid>
         </Grid>
       </Container>
+
+      <PaymentGatewayModal
+        open={gatewayOpen}
+        amount={finalTotal}
+        customer={shippingInfo}
+        initialMethod={paymentMethod}
+        initialUpiId={upiId}
+        onClose={() => setGatewayOpen(false)}
+        onSuccess={handleGatewaySuccess}
+      />
     </Box>
   );
 }

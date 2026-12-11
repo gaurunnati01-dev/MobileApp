@@ -27,6 +27,7 @@ import {
   Select,
   Paper,
   Chip,
+  LinearProgress,
 } from '@mui/material';
 import {
   Search,
@@ -60,6 +61,8 @@ export default function Navbar() {
     toggleWishlist,
     addToCart,
     orders,
+    advanceOrderStage,
+    reorderItems,
     deliveryInfo,
     setDeliveryInfo,
   } = useCart();
@@ -617,7 +620,7 @@ export default function Navbar() {
 
       {/* Orders Drawer */}
       <Drawer anchor="right" open={ordersOpen} onClose={() => setOrdersOpen(false)}>
-        <Box sx={{ width: { xs: 330, sm: 400 }, p: 2.5 }}>
+        <Box sx={{ width: { xs: 330, sm: 420 }, p: 2.5 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Typography variant="h6" sx={{ fontWeight: 800 }}>Your Orders ({orders.length})</Typography>
             <IconButton onClick={() => setOrdersOpen(false)}><Close /></IconButton>
@@ -625,23 +628,89 @@ export default function Navbar() {
           <Divider sx={{ mb: 2 }} />
           {orders.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
-              No orders placed yet. Complete checkout on any product to view live order tracking here.
+              No orders placed yet. Complete checkout on any product to view live payment receipts and order tracking here.
             </Typography>
           ) : (
-            orders.map((ord) => (
-              <Paper key={ord.orderId} elevation={0} sx={{ p: 2, mb: 1.5, border: '1px solid #E6DFD3', borderRadius: 2 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>{ord.orderId}</Typography>
-                  <Chip label={ord.status} size="small" sx={{ bgcolor: '#EAF4EE', color: '#1B5E3A', fontWeight: 700, fontSize: '0.68rem' }} />
-                </Box>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
-                  {new Date(ord.createdAt).toLocaleString()} · {ord.paymentMethod?.toUpperCase()}
-                </Typography>
-                <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                  Total Paid: ₹{Number(ord.total || 0).toLocaleString('en-IN')} ({ord.items?.length || 0} items)
-                </Typography>
-              </Paper>
-            ))
+            orders.map((ord) => {
+              const stage = Number(ord.trackingStage ?? 0);
+              const progressPct = ((stage + 1) / 4) * 100;
+              return (
+                <Paper key={ord.orderId} elevation={0} sx={{ p: 2, mb: 1.75, border: '1px solid #E6DFD3', borderRadius: 2.5 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, gap: 1 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>{ord.orderId}</Typography>
+                    <Chip
+                      label={ord.status}
+                      size="small"
+                      sx={{ bgcolor: '#EAF4EE', color: '#1B5E3A', fontWeight: 700, fontSize: '0.68rem' }}
+                    />
+                  </Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                    {new Date(ord.createdAt).toLocaleString()} · {ord.maskedInstrument || ord.paymentMethod?.toUpperCase()}
+                  </Typography>
+                  {ord.transactionId && (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
+                      Txn: <strong>{ord.transactionId}</strong> · {ord.paymentStatus || 'CAPTURED'}
+                    </Typography>
+                  )}
+
+                  {/* Fulfillment Progress */}
+                  <Box sx={{ my: 1.25 }}>
+                    <LinearProgress
+                      variant="determinate"
+                      value={progressPct}
+                      sx={{ height: 6, borderRadius: 3, bgcolor: '#F3EDE2', '& .MuiLinearProgress-bar': { bgcolor: '#1B5E3A' } }}
+                    />
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
+                      {['Confirmed', 'Packed', 'Shipped', 'Delivered'].map((lbl, idx) => (
+                        <Typography
+                          key={lbl}
+                          variant="caption"
+                          sx={{
+                            fontSize: '0.65rem',
+                            fontWeight: idx <= stage ? 800 : 500,
+                            color: idx <= stage ? '#1B5E3A' : '#9CA3AF',
+                          }}
+                        >
+                          {lbl}
+                        </Typography>
+                      ))}
+                    </Box>
+                  </Box>
+
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 800 }}>
+                      ₹{Number(ord.total || 0).toLocaleString('en-IN')} ({ord.items?.length || 0} items)
+                    </Typography>
+                    <Box sx={{ display: 'flex', gap: 0.75 }}>
+                      {stage < 3 && (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          onClick={() => advanceOrderStage(ord.orderId)}
+                          sx={{ textTransform: 'none', fontSize: '0.7rem', py: 0.25, borderColor: '#1B5E3A', color: '#1B5E3A' }}
+                        >
+                          Next Stage
+                        </Button>
+                      )}
+                      {ord.items?.length > 0 && (
+                        <Button
+                          size="small"
+                          variant="contained"
+                          onClick={() => {
+                            reorderItems(ord.items);
+                            setOrdersOpen(false);
+                            navigate('/cart');
+                          }}
+                          sx={{ bgcolor: '#C85A17', textTransform: 'none', fontSize: '0.7rem', py: 0.25 }}
+                        >
+                          Reorder
+                        </Button>
+                      )}
+                    </Box>
+                  </Box>
+                </Paper>
+              );
+            })
           )}
         </Box>
       </Drawer>

@@ -2,7 +2,8 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
-import { CartProvider } from './context/CartContext';
+import { Snackbar, Alert } from '@mui/material';
+import { CartProvider, useCart } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 
 import Navbar from './components/Navbar';
@@ -54,6 +55,22 @@ const ugaurTheme = createTheme({
   },
 });
 
+function ToastHost() {
+  const { toast, dismissToast } = useCart();
+  return (
+    <Snackbar
+      open={Boolean(toast?.open)}
+      autoHideDuration={2600}
+      onClose={dismissToast}
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+    >
+      <Alert onClose={dismissToast} severity={toast?.severity || 'success'} variant="filled" sx={{ fontWeight: 600 }}>
+        {toast?.message}
+      </Alert>
+    </Snackbar>
+  );
+}
+
 function App() {
   return (
     <ThemeProvider theme={ugaurTheme}>
@@ -78,6 +95,7 @@ function App() {
                 </Routes>
               </main>
               <Footer />
+              <ToastHost />
             </div>
           </Router>
         </CartProvider>

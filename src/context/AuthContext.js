@@ -1,93 +1,138 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
-import {
-  Person,
-  Lock,
-  Email,
-  Phone,
-  LocationOn,
-  Badge,
-  Security,
-  VerifiedUser,
-  Error as ErrorIcon,
-} from '@mui/icons-material';
 
 const AuthContext = createContext();
 
+const API_BASE = process.env.REACT_APP_API_URL || '';
+const SESSION_KEY = 'ugaurActiveSession';
+const ACCOUNTS_KEY = 'ugaurLocalAccounts';
+
+const DEMO_ACCOUNT = {
+  id: 'usr-demo-ugaur',
+  name: 'Ananya Verma (Demo)',
+  email: 'demo@ugaur.in',
+  phone: '9876543210',
+  role: 'customer',
+};
+
+const readJson = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(() => readJson(SESSION_KEY, null));
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Clear error after 5 seconds
   useEffect(() => {
-    if (error) {
-      const timer = setTimeout(() => setError(null), 5000);
-      return () => clearTimeout(timer);
-    }
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 5000);
+    return () => clearTimeout(timer);
   }, [error]);
 
   useEffect(() => {
-    checkAuthStatus();
-  }, []);
-
-  const checkAuthStatus = async () => {
-    try {
+    const verifyRemoteSession = async () => {
       const token = localStorage.getItem('token');
-      if (token) {
-        // Verify token and get user data
-        const response = await axios.get('http://localhost:5000/api/auth/me', {
-          headers: { Authorization: `Bearer ${token}` }
+      if (!API_BASE || !token) return;
+      try {
+        const response = await axios.get(`${API_BASE}/api/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
         });
         setUser(response.data);
+      } catch {
+        localStorage.removeItem('token');
       }
-    } catch (error) {
-      console.error('Auth check failed:', error);
-      localStorage.removeItem('token');
-      setError('Session expired. Please login again.');
-    } finally {
-      setLoading(false);
-    }
+    };
+    verifyRemoteSession();
+  }, []);
+
+  const persistSession = (account) => {
+    const safeUser = {
+      id: account.id || `usr-${Date.now()}`,
+      name: account.name,
+      email: account.email,
+      phone: account.phone || '',
+      role: account.role || 'customer',
+    };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
+    setUser(safeUser);
+    return safeUser;
   };
 
   const login = async (email, password) => {
+    setLoading(true);
+    setError(null);
+    const cleanEmail = String(email || '').trim().toLowerCase();
     try {
-      setLoading(true);
-      setError(null);
-      
-      const response = await axios.post('http://localhost:5000/api/auth/login', {
-        email,
-        password
-      });
-      
-      const { token, user } = response.data;
-      localStorage.setItem('token', token);
-      setUser(user);
-      return user;
-    } catch (error) {
-      const message = error.response?.data?.message || 'Login failed. Please try again.';
+      if (API_BASE) {
+        const response = await axios.post(`${API_BASE}/api/auth/login`, { email: cleanEmail, password });
+        const { token, user: apiUser } = response.data;
+        if (token) localStorage.setItem('token', token);
+        return persistSession(apiUser);
+      }
+
+      if (cleanEmail === DEMO_ACCOUNT.email && password === 'Demo@1234') {
+        return persistSession(DEMO_ACCOUNT);
+      }
+
+      const accounts = readJson(ACCOUNTS_KEY, []);
+      const found = accounts.find((a) => a.email === cleanEmail && a.password === password);
+      if (!found) {
+        throw new Error('Invalid email or password. Try the 1-click Demo Shopper login or register.');
+      }
+      return persistSession(found);
+    } catch (err) {
+      const message = err.response?.data?.message || err.message || 'Login failed. Please try again.';
       setError(message);
-      throw error;
+      throw new Error(message);
     } finally {
       setLoading(false);
     }
   };
 
+  const loginDemoUser = () => {
+    setError(null);
+    return persistSession(DEMO_ACCOUNT);
+  };
+
   const register = async (userData) => {
+    setLoading(true);
+    setError(null);
+    const cleanEmail = String(userData.email || '').trim().toLowerCase();
     try {
-      setLoading(true);
-      setError(null);
-      
-      const response = await axios.post('http://localhost:5000/api/auth/register', userData);
-      
-      const { token, user } = response.data;
-      localStorage.setItem('token', token);
-      setUser(user);
-      return user;
-    } catch (error) {
-      const message = error.response?.data?.message || 'Registration failed. Please try again.';
+      if (API_BASE) {
+        const response = await axios.post(`${API_BASE}/api/auth/register`, {
+          ...userData,
+          email: cleanEmail,
+        });
+        const { token, user: apiUser } = response.data;
+        if (token) localStorage.setItem('token', token);
+        return persistSession(apiUser);
+      }
+
+      const accounts = readJson(ACCOUNTS_KEY, []);
+      if (accounts.some((a) => a.email === cleanEmail)) {
+        throw new Error('An account with this email already exists. Please sign in.');
+      }
+      const created = {
+        id: `usr-${Date.now()}`,
+        name: userData.name.trim(),
+        email: cleanEmail,
+        phone: userData.phone || '',
+        password: userData.password,
+        role: 'customer',
+      };
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([...accounts, created]));
+      return persistSession(created);
+    } catch (err) {
+      const message = err.response?.data?.message || err.message || 'Registration failed. Please try again.';
       setError(message);
-      throw error;
+      throw new Error(message);
     } finally {
       setLoading(false);
     }
@@ -95,305 +140,32 @@ export const AuthProvider = ({ children }) => {
 
   const logout = () => {
     localStorage.removeItem('token');
+    localStorage.removeItem(SESSION_KEY);
     setUser(null);
     setError(null);
   };
 
-  const updateProfile = async (userData) => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      const token = localStorage.getItem('token');
-      const response = await axios.put('http://localhost:5000/api/auth/profile', userData, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      
-      setUser(response.data);
-      return response.data;
-    } catch (error) {
-      const message = error.response?.data?.message || 'Profile update failed.';
-      setError(message);
-      throw error;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const changePassword = async (currentPassword, newPassword) => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      const token = localStorage.getItem('token');
-      await axios.put('http://localhost:5000/api/auth/password', {
-        currentPassword,
-        newPassword
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      
-      return true;
-    } catch (error) {
-      const message = error.response?.data?.message || 'Password change failed.';
-      setError(message);
-      throw error;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const resetPassword = async (email) => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      await axios.post('http://localhost:5000/api/auth/reset-password', { email });
-      return true;
-    } catch (error) {
-      const message = error.response?.data?.message || 'Password reset failed.';
-      setError(message);
-      throw error;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const isAuthenticated = () => {
-    return !!user;
-  };
-
-  const hasRole = (role) => {
-    return user?.role === role;
-  };
-
-  // Form field configurations with icons
-  const loginFields = [
-    {
-      name: 'email',
-      label: 'Email Address',
-      type: 'email',
-      icon: <Email />,
-      required: true,
-      autoComplete: 'email'
-    },
-    {
-      name: 'password',
-      label: 'Password',
-      type: 'password',
-      icon: <Lock />,
-      required: true,
-      autoComplete: 'current-password'
-    }
-  ];
-
-  const registerFields = [
-    {
-      name: 'firstName',
-      label: 'First Name',
-      type: 'text',
-      icon: <Person />,
-      required: true,
-      autoComplete: 'given-name'
-    },
-    {
-      name: 'lastName',
-      label: 'Last Name',
-      type: 'text',
-      icon: <Badge />,
-      required: true,
-      autoComplete: 'family-name'
-    },
-    {
-      name: 'email',
-      label: 'Email Address',
-      type: 'email',
-      icon: <Email />,
-      required: true,
-      autoComplete: 'email'
-    },
-    {
-      name: 'phone',
-      label: 'Phone Number',
-      type: 'tel',
-      icon: <Phone />,
-      required: true,
-      autoComplete: 'tel'
-    },
-    {
-      name: 'password',
-      label: 'Password',
-      type: 'password',
-      icon: <Lock />,
-      required: true,
-      autoComplete: 'new-password'
-    },
-    {
-      name: 'confirmPassword',
-      label: 'Confirm Password',
-      type: 'password',
-      icon: <Security />,
-      required: true,
-      autoComplete: 'new-password'
-    }
-  ];
-
-  const profileFields = [
-    {
-      name: 'firstName',
-      label: 'First Name',
-      type: 'text',
-      icon: <Person />,
-      required: true,
-      autoComplete: 'given-name'
-    },
-    {
-      name: 'lastName',
-      label: 'Last Name',
-      type: 'text',
-      icon: <Badge />,
-      required: true,
-      autoComplete: 'family-name'
-    },
-    {
-      name: 'email',
-      label: 'Email Address',
-      type: 'email',
-      icon: <Email />,
-      required: true,
-      autoComplete: 'email',
-      disabled: true // Email usually can't be changed
-    },
-    {
-      name: 'phone',
-      label: 'Phone Number',
-      type: 'tel',
-      icon: <Phone />,
-      required: true,
-      autoComplete: 'tel'
-    },
-    {
-      name: 'address',
-      label: 'Address',
-      type: 'text',
-      icon: <LocationOn />,
-      multiline: true,
-      rows: 3,
-      autoComplete: 'street-address'
-    }
-  ];
-
-  const passwordFields = [
-    {
-      name: 'currentPassword',
-      label: 'Current Password',
-      type: 'password',
-      icon: <Lock />,
-      required: true,
-      autoComplete: 'current-password'
-    },
-    {
-      name: 'newPassword',
-      label: 'New Password',
-      type: 'password',
-      icon: <Security />,
-      required: true,
-      autoComplete: 'new-password'
-    },
-    {
-      name: 'confirmPassword',
-      label: 'Confirm New Password',
-      type: 'password',
-      icon: <VerifiedUser />,
-      required: true,
-      autoComplete: 'new-password'
-    }
-  ];
-
   return (
-    <AuthContext.Provider value={{
-      // State
-      user,
-      loading,
-      error,
-      
-      // Actions
-      login,
-      register,
-      logout,
-      updateProfile,
-      changePassword,
-      resetPassword,
-      checkAuthStatus,
-      
-      // Utilities
-      isAuthenticated,
-      hasRole,
-      clearError: () => setError(null),
-      setError,
-      
-      // Form configurations with icons
-      loginFields,
-      registerFields,
-      profileFields,
-      passwordFields,
-      
-      // Icons for UI components
-      authIcons: {
-        user: <Person />,
-        lock: <Lock />,
-        email: <Email />,
-        phone: <Phone />,
-        location: <LocationOn />,
-        badge: <Badge />,
-        security: <Security />,
-        verified: <VerifiedUser />,
-        error: <ErrorIcon />
-      }
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        error,
+        login,
+        loginDemoUser,
+        register,
+        logout,
+        isAuthenticated: () => !!user,
+        hasRole: (role) => user?.role === role,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
 };
 
 export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-};
-
-// Custom hook for form handling
-export const useAuthForm = (formType) => {
-  const { loginFields, registerFields, profileFields, passwordFields } = useAuth();
-  
-  const getFormFields = () => {
-    switch (formType) {
-      case 'login':
-        return loginFields;
-      case 'register':
-        return registerFields;
-      case 'profile':
-        return profileFields;
-      case 'password':
-        return passwordFields;
-      default:
-        return [];
-    }
-  };
-
-  const getInitialValues = () => {
-    const fields = getFormFields();
-    const initialValues = {};
-    fields.forEach(field => {
-      initialValues[field.name] = '';
-    });
-    return initialValues;
-  };
-
-  return {
-    fields: getFormFields(),
-    initialValues: getInitialValues()
-  };
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
+  return ctx;
 };

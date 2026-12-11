@@ -133,6 +133,15 @@ export const CartProvider = ({ children }) => {
   const [deliveryInfo, setDeliveryInfo] = useState(() =>
     loadJson('ugaurDeliveryInfo', checkPincodeServiceability('560001'))
   );
+  const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
+
+  const showToast = (message, severity = 'success') => {
+    setToast({ open: true, message, severity });
+  };
+
+  const dismissToast = () => {
+    setToast((prev) => ({ ...prev, open: false }));
+  };
 
   useEffect(() => {
     dispatch({ type: 'LOAD_CART', payload: loadCartFromStorage() });
@@ -171,6 +180,7 @@ export const CartProvider = ({ children }) => {
   const addToCart = (product, quantity = 1) => {
     if (quantity < 1) return;
     dispatch({ type: 'ADD_TO_CART', payload: { ...product, quantity } });
+    showToast(`Added "${product.name?.slice(0, 32) || 'Item'}" to Cart`);
   };
 
   const removeFromCart = (productId) => {
@@ -188,6 +198,7 @@ export const CartProvider = ({ children }) => {
     const pid = String(product._id || product.id);
     setWishlist((prev) => {
       const exists = prev.some((item) => String(item._id) === pid);
+      showToast(exists ? 'Removed from Wishlist' : 'Saved to Wishlist', exists ? 'info' : 'success');
       return exists ? prev.filter((item) => String(item._id) !== pid) : [{ ...product, _id: pid }, ...prev];
     });
   };
@@ -201,6 +212,7 @@ export const CartProvider = ({ children }) => {
       return [{ ...product, _id: pid }, ...prev];
     });
     removeFromCart(pid);
+    showToast('Moved to Saved for Later', 'info');
   };
 
   const moveToCartFromSaved = (product) => {
@@ -221,16 +233,68 @@ export const CartProvider = ({ children }) => {
     });
   };
 
+  const TRACKING_STAGES = [
+    'Confirmed · Preparing Dispatch',
+    'Packed at Fulfillment Hub',
+    'Out for Express Delivery',
+    'Delivered',
+  ];
+
   const placeOrder = (orderDetails) => {
+    const isCod = orderDetails.paymentMethod === 'cod';
     const order = {
       orderId: `UG-${Date.now().toString().slice(-6)}`,
       createdAt: new Date().toISOString(),
-      status: 'Confirmed · Preparing Dispatch',
+      status: TRACKING_STAGES[0],
+      trackingStage: 0,
+      trackingHistory: [
+        {
+          stage: TRACKING_STAGES[0],
+          at: new Date().toISOString(),
+          note: isCod
+            ? 'Cash on Delivery confirmed — verification OTP sent.'
+            : `Payment captured via ${orderDetails.gateway || 'U-GAUR Pay'} (${orderDetails.transactionId || 'TXN'})`,
+        },
+      ],
+      paymentStatus: isCod ? 'PAY_ON_DELIVERY' : orderDetails.paymentStatus || 'CAPTURED',
       ...orderDetails,
     };
     setOrders((prev) => [order, ...prev]);
     clearCart();
+    showToast(`Order ${order.orderId} confirmed!`);
     return order;
+  };
+
+  const advanceOrderStage = (orderId) => {
+    setOrders((prev) =>
+      prev.map((ord) => {
+        if (ord.orderId !== orderId) return ord;
+        const current = Number(ord.trackingStage ?? 0);
+        if (current >= TRACKING_STAGES.length - 1) return ord;
+        const nextStage = current + 1;
+        return {
+          ...ord,
+          trackingStage: nextStage,
+          status: TRACKING_STAGES[nextStage],
+          trackingHistory: [
+            ...(ord.trackingHistory || []),
+            {
+              stage: TRACKING_STAGES[nextStage],
+              at: new Date().toISOString(),
+              note: `Updated milestone: ${TRACKING_STAGES[nextStage]}`,
+            },
+          ],
+        };
+      })
+    );
+    showToast('Order tracking milestone updated', 'info');
+  };
+
+  const reorderItems = (items = []) => {
+    items.forEach((item) => {
+      dispatch({ type: 'ADD_TO_CART', payload: { ...item, quantity: item.quantity || 1 } });
+    });
+    showToast(`Added ${items.length} item(s) back to Cart`);
   };
 
   const getCartTotal = () =>
@@ -256,6 +320,9 @@ export const CartProvider = ({ children }) => {
         orders,
         deliveryInfo,
         setDeliveryInfo,
+        toast,
+        showToast,
+        dismissToast,
         addToCart,
         removeFromCart,
         updateQuantity,
@@ -267,6 +334,8 @@ export const CartProvider = ({ children }) => {
         removeFromSaved,
         trackViewed,
         placeOrder,
+        advanceOrderStage,
+        reorderItems,
         getCartTotal,
         getCartItemsCount,
         getCartItems: () => state.items,
