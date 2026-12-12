@@ -30,11 +30,12 @@ export default function ProductCard({
   onToggleCompare,
   onQuickInspect,
 }) {
-  const { addToCart, toggleWishlist, isWishlisted } = useCart();
+  const { addToCart, toggleWishlist, isWishlisted, isInCart } = useCart();
   const navigate = useNavigate();
   const [snackbarOpen, setSnackbarOpen] = useState(false);
 
   const wishlisted = isWishlisted(product._id);
+  const inCart = isInCart(product._id);
   const mrp = product.mrp || Math.round(product.price * 1.18);
   const discount =
     product.discountPercentage || Math.max(5, Math.round(((mrp - product.price) / mrp) * 100));

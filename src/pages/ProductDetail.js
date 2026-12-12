@@ -44,6 +44,7 @@ import {
   lookupPincodeLive,
   getProductFallbackSvg,
 } from '../services/catalogApi';
+import { recommendSimilarProducts, fetchInrRates } from '../services/aiEngine';
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -72,6 +73,7 @@ export default function ProductDetail() {
   const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
   const [newReview, setNewReview] = useState({ rating: 5, comment: '', reviewerName: '' });
   const [snackMsg, setSnackMsg] = useState('');
+  const [fxRates, setFxRates] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -81,19 +83,22 @@ export default function ProductDetail() {
     setSelectedColorIdx(0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    Promise.all([fetchProductById(id), fetchCatalogProducts()]).then(([prodRes, catRes]) => {
-      if (!active) return;
-      const item = prodRes.product;
-      setProduct(item);
-      trackViewed(item);
-      const others = catRes.products.filter((p) => p._id !== item._id);
-      const related = others.filter((p) => p.category === item.category).slice(0, 4);
-      setSimilarProducts(related.length ? related : others.slice(0, 4));
-      const companion =
-        others.find((p) => p.category === 'Accessories' || p.price < item.price) || others[0] || null;
-      setBundleAccessory(companion);
-      setLoading(false);
-    });
+    Promise.all([fetchProductById(id), fetchCatalogProducts(), fetchInrRates()]).then(
+      ([prodRes, catRes, rates]) => {
+        if (!active) return;
+        const item = prodRes.product;
+        setProduct(item);
+        setFxRates(rates);
+        trackViewed(item);
+        const aiSimilar = recommendSimilarProducts(item, catRes.products, 4);
+        setSimilarProducts(aiSimilar);
+        const others = catRes.products.filter((p) => p._id !== item._id);
+        const companion =
+          others.find((p) => p.category === 'Accessories' || p.price < item.price) || others[0] || null;
+        setBundleAccessory(companion);
+        setLoading(false);
+      }
+    );
 
     return () => {
       active = false;

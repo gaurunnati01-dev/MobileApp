@@ -66,13 +66,27 @@ export default function Footer() {
             <Typography variant="subtitle2" sx={{ color: '#FFFFFF', fontWeight: 700, mb: 1.5 }}>
               Support
             </Typography>
-            <Typography variant="body2" sx={{ color: '#A8A29E', lineHeight: 1.7 }}>
-              gaurunnati01@gmail.com
-              <br />
-              Aligarh · Bangalore Fulfillment Network
-              <br />
-              UPI · Cards · No-Cost EMI · COD
-            </Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, fontSize: '0.85rem', color: '#A8A29E' }}>
+              <Typography variant="body2" sx={{ color: '#FFFFFF', fontWeight: 600 }}>
+                24×7 Customer Support
+              </Typography>
+              <MuiLink
+                href="mailto:gaurunnati01@gmail.com"
+                sx={{ color: '#A8A29E', textDecoration: 'none', '&:hover': { color: '#FFFFFF' } }}
+              >
+                gaurunnati01@gmail.com
+              </MuiLink>
+              <MuiLink
+                component="button"
+                onClick={() => navigate('/repair')}
+                sx={{ color: '#A8A29E', textAlign: 'left', textDecoration: 'none', '&:hover': { color: '#FFFFFF' } }}
+              >
+                Returns, Refunds &amp; 7-Day Replacement
+              </MuiLink>
+              <Typography variant="caption" sx={{ color: '#78716C', mt: 0.25 }}>
+                UPI · Cards · No-Cost EMI · COD
+              </Typography>
+            </Box>
           </Grid>
         </Grid>
 
